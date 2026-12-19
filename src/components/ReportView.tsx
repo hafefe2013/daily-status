@@ -11,11 +11,26 @@ import {
   addDays,
   cropPhotoToDataUrl,
   diffDays,
-  nameInitial,
+  isValidHttpsUrl,
   thaiDate,
   todayYmd,
 } from '../utils/dateUtils';
-import { StatusIcon } from './StatusIcon';
+import { InfographicAvatarFallback, StatusIcon } from './StatusIcon';
+
+function normalizePhotoSrc(src?: string): string {
+  if (!src) return '';
+  const trimmed = src.trim();
+  if (trimmed.startsWith('data:')) {
+    // หาก Google Drive คืน MIME เป็น application/octet-stream ให้แปลงเป็น image/jpeg เพื่อให้เบราว์เซอร์แสดงภาพได้
+    if (/^data:image\//i.test(trimmed)) return trimmed;
+    const commaIdx = trimmed.indexOf(',');
+    if (commaIdx > 0) {
+      return `data:image/jpeg;base64,${trimmed.slice(commaIdx + 1)}`;
+    }
+    return '';
+  }
+  return isValidHttpsUrl(trimmed) ? trimmed : '';
+}
 
 interface ReportViewProps {
   title: string;
@@ -60,6 +75,7 @@ export function ReportView({
   const [statusFilter, setStatusFilter] = useState<'all' | StatusKey>('all');
   const [copyFallback, setCopyFallback] = useState('');
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
   const nameInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -134,6 +150,7 @@ export function ReportView({
   async function handlePhotoSelected(r: StaffRow, file: File | undefined) {
     if (!file) return;
     setUploadingId(r.id);
+    setBrokenPhotos((prev) => ({ ...prev, [r.id]: false }));
     try {
       const dataUrl = await cropPhotoToDataUrl(file);
       await onUploadPhoto(r.id, dataUrl, r.photoId || '');
@@ -347,16 +364,21 @@ export function ReportView({
                       >
                         {uploadingId === r.id ? (
                           <span className="text-[10px]">…</span>
-                        ) : r.photo ? (
-                          <img
-                            src={r.photo}
-                            alt={r.name || 'รูปพนักงาน'}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover block"
-                          />
-                        ) : (
-                          <span>{nameInitial(r.name)}</span>
-                        )}
+                        ) : (() => {
+                          const photoSrc = normalizePhotoSrc(r.photo);
+                          if (photoSrc && !brokenPhotos[r.id]) {
+                            return (
+                              <img
+                                src={photoSrc}
+                                alt={r.name || 'รูปพนักงาน'}
+                                referrerPolicy="no-referrer"
+                                onError={() => setBrokenPhotos((prev) => ({ ...prev, [r.id]: true }))}
+                                className="w-full h-full object-cover object-top block"
+                              />
+                            );
+                          }
+                          return <InfographicAvatarFallback name={r.name} />;
+                        })()}
                       </button>
                       <span
                         aria-hidden="true"

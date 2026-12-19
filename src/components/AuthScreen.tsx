@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { BookOpen, Eye, EyeOff, KeyRound, Link2, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Eye, EyeOff, Lock, Moon, Settings2, Sun } from 'lucide-react';
 import { gasLogin, hashLocalPassword, verifyLocalPassword } from '../utils/api';
 import { isValidAppsScriptUrl } from '../utils/dateUtils';
 
@@ -24,8 +24,9 @@ export function AuthScreen({
   onLiveLoginSuccess,
   onDemoLoginSuccess,
 }: AuthScreenProps) {
-  const [mode, setMode] = useState<'live' | 'demo'>(initialApiUrl ? 'live' : 'demo');
+  const [mode, setMode] = useState<'live' | 'demo'>('live');
   const [apiUrl, setApiUrl] = useState(initialApiUrl);
+  const [showUrlField, setShowUrlField] = useState(!initialApiUrl);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -37,7 +38,8 @@ export function AuthScreen({
     setError('');
     const trimmedUrl = apiUrl.trim();
     if (!isValidAppsScriptUrl(trimmedUrl)) {
-      setError('กรุณาใส่ URL ของ Google Apps Script ที่ลงท้ายด้วย /exec');
+      setShowUrlField(true);
+      setError('กรุณาใส่ลิงก์ Google Apps Script ที่ลงท้ายด้วย /exec');
       return;
     }
     if (!password) {
@@ -48,12 +50,12 @@ export function AuthScreen({
     try {
       const res = await gasLogin(trimmedUrl, password);
       if (!res.ok || !res.token) {
-        setError(res.error || 'เข้าสู่ระบบไม่สำเร็จ');
+        setError(res.error || 'รหัสผ่านไม่ถูกต้อง');
         return;
       }
       onLiveLoginSuccess(trimmedUrl, res.token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+      setError(err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อได้');
     } finally {
       setLoading(false);
     }
@@ -83,14 +85,14 @@ export function AuthScreen({
     }
 
     if (!password) {
-      setError('กรุณากรอกรหัสผ่านเพื่อเข้าใช้งาน');
+      setError('กรุณากรอกรหัสผ่าน');
       return;
     }
     setLoading(true);
     try {
       const ok = await verifyLocalPassword(password, localSalt, localHash);
       if (!ok) {
-        setError('รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่');
+        setError('รหัสผ่านไม่ถูกต้อง');
         return;
       }
       onDemoLoginSuccess(undefined, false);
@@ -101,106 +103,42 @@ export function AuthScreen({
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-        <span className="font-display font-bold text-lg tracking-tight whitespace-nowrap shrink-0">
-          รายงานสถานภาพประจำวัน
-        </span>
+      <div className="w-full flex justify-end p-4 sm:p-6">
         <button
           type="button"
           onClick={onToggleTheme}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[40px]"
-          aria-label="สลับโหมดสี"
+          aria-label={isDark ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+          className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
         >
           {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          <span>{isDark ? 'โหมดสว่าง' : 'โหมดมืด'}</span>
         </button>
-      </header>
+      </div>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-4xl grid md:grid-cols-5 gap-6 items-stretch">
-          <section className="md:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-6">
-            <div className="space-y-4">
-              <div className="w-11 h-11 rounded-xl bg-blue-600/10 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 flex items-center justify-center">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <h1 className="font-display font-bold text-2xl leading-snug text-balance">
-                ระบบรายงานสถานภาพและบันทึกการลาของหน่วย
-              </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                โฮสต์หน้าเว็บไว้บน GitHub Pages แล้วเชื่อมต่อข้อมูลและรูปภาพตรงเข้า Google Sheets และ Google Drive ผ่าน Google Apps Script โดยไม่ต้องใช้ฐานข้อมูล SQL
-              </p>
+      <main className="flex-1 flex items-center justify-center px-4 pb-16">
+        <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 sm:p-8 shadow-sm">
+          <div className="text-center space-y-2 mb-7">
+            <div className="mx-auto w-11 h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center mb-3">
+              <Lock className="w-5 h-5" />
             </div>
+            <h1 className="font-display font-bold text-xl tracking-tight m-0">
+              รายงานสถานภาพประจำวัน
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 m-0">
+              {mode === 'live'
+                ? 'กรุณากรอกรหัสผ่านเพื่อเข้าสู่ระบบ'
+                : hasLocalPassword
+                  ? 'เข้าสู่ระบบโหมดทดลองใช้ในเครื่อง'
+                  : 'ตั้งรหัสผ่านสำหรับทดลองใช้งาน'}
+            </p>
+          </div>
 
-            <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800 text-sm text-slate-600 dark:text-slate-400">
-              <div className="flex items-start gap-2.5">
-                <Lock className="w-4 h-4 mt-0.5 text-slate-500 shrink-0" />
-                <span>ตรวจสอบรหัสผ่านแบบเข้ารหัส SHA-256 + Salt ก่อนเข้าดูหรือแก้ไขข้อมูล</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Link2 className="w-4 h-4 mt-0.5 text-slate-500 shrink-0" />
-                <span>ส่งออกภาพอินโฟกราฟิก JPG และสถิติการลา Excel (.xlsx) ได้ในคลิกเดียว</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onDemoLoginSuccess(undefined, true)}
-                className="mt-2 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer min-h-[42px]"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>ดูวิธีเชื่อมต่อทีละขั้นตอน &amp; คัดลอก Code.gs</span>
-              </button>
-            </div>
-          </section>
-
-          <section className="md:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-center">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg mb-6" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'live'}
-                onClick={() => {
-                  setMode('live');
-                  setError('');
-                  setPassword('');
-                }}
-                className={`flex-1 px-3 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap min-h-[40px] ${
-                  mode === 'live'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                เชื่อม Google Sheet
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'demo'}
-                onClick={() => {
-                  setMode('demo');
-                  setError('');
-                  setPassword('');
-                  setConfirmPassword('');
-                }}
-                className={`flex-1 px-3 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap min-h-[40px] ${
-                  mode === 'demo'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {hasLocalPassword ? 'โหมดในเครื่อง' : 'ตั้งรหัสทดลองใช้'}
-              </button>
-            </div>
-
-            {mode === 'live' ? (
-              <form onSubmit={handleLiveSubmit} className="space-y-4">
-                <div>
-                  <h2 className="font-display font-semibold text-xl">เข้าสู่ระบบฐานข้อมูลจริง</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    วางลิงก์ Web App URL จาก Google Apps Script และกรอกรหัสผ่านของหน่วย
-                  </p>
-                </div>
-
+          {mode === 'live' ? (
+            <form onSubmit={handleLiveSubmit} className="space-y-4">
+              {showUrlField && (
                 <label className="block space-y-1.5">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Apps Script Web App URL</span>
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                    ลิงก์ Google Apps Script
+                  </span>
                   <input
                     type="url"
                     required
@@ -210,112 +148,152 @@ export function AuthScreen({
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </label>
+              )}
 
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">รหัสผ่าน</span>
-                  <div className="relative">
-                    <input
-                      type={showPw ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="กรอกรหัสผ่านที่ตั้งไว้ใน Apps Script"
-                      className="w-full px-3.5 py-2.5 pr-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPw((v) => !v)}
-                      aria-label={showPw ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </label>
-
-                {error && (
-                  <p role="alert" className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg px-3.5 py-2.5">
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-display font-semibold text-sm transition-colors cursor-pointer min-h-[44px]"
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>{loading ? 'กำลังตรวจสอบ…' : 'เข้าสู่ระบบ'}</span>
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleDemoSubmit} className="space-y-4">
-                <div>
-                  <h2 className="font-display font-semibold text-xl">
-                    {hasLocalPassword ? 'ปลดล็อกโหมดทดลองใช้ในเครื่อง' : 'ตั้งรหัสผ่านสำหรับทดลองใช้งาน'}
-                  </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    {hasLocalPassword
-                      ? 'ข้อมูลในโหมดนี้จะเก็บอยู่ในเบราว์เซอร์นี้ชั่วคราว สามารถเปลี่ยนไปเชื่อม Google Sheet ได้ตลอดเวลา'
-                      : 'ตั้งรหัสผ่านส่วนตัวของคุณเพื่อเริ่มทดสอบระบบ รายชื่อ การลา ส่งออก JPG/Excel และดูคู่มือติดตั้ง Code.gs'}
-                  </p>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">รหัสผ่าน</span>
+                <div className="relative">
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    autoFocus={!showUrlField}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    aria-label={showPw ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
+              </label>
 
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                    {hasLocalPassword ? 'รหัสผ่าน' : 'กำหนดรหัสผ่าน (อย่างน้อย 4 ตัวอักษร)'}
-                  </span>
-                  <div className="relative">
-                    <input
-                      type={showPw ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={hasLocalPassword ? 'กรอกรหัสผ่าน' : 'ตั้งรหัสผ่านของคุณ'}
-                      className="w-full px-3.5 py-2.5 pr-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPw((v) => !v)}
-                      aria-label={showPw ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </label>
-
-                {!hasLocalPassword && (
-                  <label className="block space-y-1.5">
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">ยืนยันรหัสผ่านอีกครั้ง</span>
-                    <input
-                      type={showPw ? 'text' : 'password'}
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="พิมพ์รหัสผ่านเดิมซ้ำอีกครั้ง"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    />
-                  </label>
-                )}
-
-                {error && (
-                  <p role="alert" className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg px-3.5 py-2.5">
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-display font-semibold text-sm transition-colors cursor-pointer min-h-[44px]"
+              {error && (
+                <p
+                  role="alert"
+                  className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2 m-0"
                 >
-                  <Lock className="w-4 h-4" />
-                  <span>{loading ? 'กำลังดำเนินการ…' : hasLocalPassword ? 'เข้าสู่ระบบ' : 'ตั้งรหัสผ่านและเริ่มใช้งาน'}</span>
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-display font-semibold text-sm transition-colors cursor-pointer min-h-[44px]"
+              >
+                {loading ? 'กำลังตรวจสอบ…' : 'เข้าสู่ระบบ'}
+              </button>
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => setShowUrlField((v) => !v)}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  <span>{showUrlField ? 'ซ่อนลิงก์ API' : 'เปลี่ยนลิงก์ Google Sheet'}</span>
                 </button>
-              </form>
-            )}
-          </section>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('demo');
+                    setError('');
+                    setPassword('');
+                    setConfirmPassword('');
+                  }}
+                  className="hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  โหมดทดลองใช้
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleDemoSubmit} className="space-y-4">
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  {hasLocalPassword ? 'รหัสผ่าน' : 'ตั้งรหัสผ่าน (อย่างน้อย 4 ตัว)'}
+                </span>
+                <div className="relative">
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    autoFocus
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    aria-label={showPw ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </label>
+
+              {!hasLocalPassword && (
+                <label className="block space-y-1.5">
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">ยืนยันรหัสผ่าน</span>
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </label>
+              )}
+
+              {error && (
+                <p
+                  role="alert"
+                  className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2 m-0"
+                >
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-display font-semibold text-sm transition-colors cursor-pointer min-h-[44px]"
+              >
+                {loading ? 'กำลังดำเนินการ…' : 'เข้าสู่ระบบ'}
+              </button>
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('live');
+                    setError('');
+                    setPassword('');
+                  }}
+                  className="hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  ← กลับไปเข้าสู่ระบบหลัก
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDemoLoginSuccess(undefined, true)}
+                  className="hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  คู่มือติดตั้ง
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </main>
     </div>

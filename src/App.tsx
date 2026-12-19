@@ -54,11 +54,12 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown) {
+function writeJson(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // ปล่อยผ่านถ้าพื้นที่เต็ม
+    return false;
   }
 }
 
@@ -218,11 +219,17 @@ export default function App() {
     if (cur.mode === 'demo') {
       const payload = buildPayload(cur.title, cur.rows, cur.leaves);
       const photoMap = new Map(cur.rows.map((r) => [r.id, r.photo]));
-      writeJson(DEMO_DATA_KEY, {
+      const ok = writeJson(DEMO_DATA_KEY, {
         title: payload.title,
         rows: payload.rows.map((r) => ({ ...r, photo: photoMap.get(r.id) })),
         leaves: payload.leaves,
       });
+      if (!ok) {
+        setSyncText('พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็ม');
+        setSyncErr(true);
+        showToast('พื้นที่ในเบราว์เซอร์เต็ม แนะนำให้เชื่อม Google Drive เพื่อเก็บรูปถาวร');
+        return;
+      }
       setSyncText('บันทึกในเครื่องแล้ว');
       setSyncErr(false);
       return;

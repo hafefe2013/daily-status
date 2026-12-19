@@ -305,12 +305,12 @@ function getState_() {
           const f = DriveApp.getFileById(p.photoId);
           if (inFolder_(f)) {
             const b = f.getBlob();
-            p.photo = 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
-          } else {
-            p.photoId = '';
+            const ct = String(b.getContentType() || '');
+            const mime = /^image\\/(jpeg|jpg|png|webp|gif)$/i.test(ct) ? ct : 'image/jpeg';
+            p.photo = 'data:' + mime + ';base64,' + Utilities.base64Encode(b.getBytes());
           }
         } catch (e) {
-          p.photoId = '';
+          // คง photoId ไว้ในชีตเพื่อป้องกันการลบลิงก์รูปโดยไม่ได้ตั้งใจหาก Drive อ่านชั่วคราวไม่สำเร็จ
         }
       }
       st.rows.push(p);
