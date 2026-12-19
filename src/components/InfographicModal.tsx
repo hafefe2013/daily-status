@@ -17,9 +17,13 @@ interface InfographicModalProps {
   onToast: (msg: string) => void;
 }
 
+const FONT_DISPLAY = '"Prompt", "Noto Sans Thai", system-ui, sans-serif';
+const FONT_BODY = '"Sarabun", "Noto Sans Thai", system-ui, sans-serif';
+
 /**
- * Use explicit hex/rgba values inside the infographic sheet so html2canvas 1.4.x
- * never trips over Tailwind v4 oklch() color tokens during JPG rendering.
+ * Use explicit hex/rgba values and inline layout styles inside the infographic sheet
+ * so html2canvas 1.4.x never trips over Tailwind v4 oklch() tokens and matches the
+ * original 1080px Prompt + Sarabun layout pixel-for-pixel.
  */
 function InfographicSheet({
   title,
@@ -54,16 +58,23 @@ function InfographicSheet({
     return { r, idx, status, lv, days, sub, metaWhen, verb, note };
   });
 
+  // Exact proportions from the original Apps Script report (.ig font-size: 22px on 1080px)
+  const base = fixedDesktop ? 22 : 15;
+  const em = (v: number) => `${Number((v * base).toFixed(2))}px`;
+
   return (
     <div
       className="ig-canvas"
       style={{
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        gap: '16px',
-        padding: fixedDesktop ? '32px' : '24px',
-        borderRadius: fixedDesktop ? '0px' : '18px',
-        fontSize: fixedDesktop ? '21px' : '15px',
+        gap: em(1),
+        padding: `${em(1.5)} ${em(1.5)} ${em(1.7)}`,
+        borderRadius: fixedDesktop ? '0px' : em(1.2),
+        fontFamily: FONT_BODY,
+        fontSize: `${base}px`,
+        lineHeight: 1.5,
         color: '#102338',
         background:
           'radial-gradient(circle at 0% 0%, #ffffff 0, rgba(255,255,255,0) 38%), radial-gradient(circle at 100% 100%, #b6daf4 0, rgba(182,218,244,0) 45%), linear-gradient(180deg, #e8f3fd, #cde5f8)',
@@ -71,14 +82,15 @@ function InfographicSheet({
     >
       <h2
         style={{
+          boxSizing: 'border-box',
           margin: 0,
           textAlign: 'center',
-          fontFamily: '"Prompt", "Noto Sans Thai", system-ui, sans-serif',
+          fontFamily: FONT_DISPLAY,
           fontWeight: 700,
-          fontSize: fixedDesktop ? '42px' : '26px',
+          fontSize: em(2.1),
           lineHeight: 1.25,
           color: '#0c1a2a',
-          textShadow: '0 0 4px #ffffff, 0 0 8px #ffffff, 0 2px 6px rgba(12,26,42,0.22)',
+          textShadow: `0 0 ${em(0.25)} #ffffff, 0 0 ${em(0.52)} #ffffff, 0 ${em(0.084)} ${em(0.25)} rgba(12,26,42,0.25)`,
           textWrap: 'balance',
         }}
       >
@@ -88,16 +100,18 @@ function InfographicSheet({
       {dateParts && (
         <div
           style={{
+            boxSizing: 'border-box',
             alignSelf: 'center',
-            fontFamily: '"Prompt", "Noto Sans Thai", system-ui, sans-serif',
+            fontFamily: FONT_DISPLAY,
             fontWeight: 600,
             color: '#ffffff',
             textAlign: 'center',
             borderRadius: '999px',
-            padding: fixedDesktop ? '6px 28px' : '6px 20px',
-            fontSize: fixedDesktop ? '26px' : '18px',
+            padding: `${em(0.16)} ${em(1.62)}`,
+            fontSize: em(1.35),
+            lineHeight: 1.5,
             background: 'linear-gradient(180deg, #3b8bf0, #1c5ccc)',
-            boxShadow: '0 4px 14px rgba(28, 92, 204, 0.35)',
+            boxShadow: `0 ${em(0.2)} ${em(0.675)} rgba(28, 92, 204, 0.35)`,
           }}
         >
           วัน{dateParts.dayName}ที่{' '}
@@ -109,22 +123,28 @@ function InfographicSheet({
 
       <div
         style={{
+          boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
-          gap: '10px',
-          borderRadius: '18px',
-          padding: fixedDesktop ? '18px' : '12px',
-          background: 'rgba(255,255,255,0.62)',
+          gap: em(0.6),
+          borderRadius: em(1),
+          padding: em(0.8),
+          background: 'rgba(255,255,255,0.55)',
           border: '1px solid #b7d6ee',
         }}
       >
         <div
-          className={fixedDesktop ? 'grid' : 'hidden sm:grid'}
+          className={fixedDesktop ? '' : 'hidden sm:grid'}
           style={{
-            gridTemplateColumns: 'minmax(0,1.9fr) 76px minmax(0,1.1fr) minmax(0,1.7fr)',
-            columnGap: '12px',
-            padding: '0 16px',
+            boxSizing: 'border-box',
+            display: fixedDesktop ? 'grid' : undefined,
+            gridTemplateColumns: `minmax(0,1.9fr) ${em(3.7)} minmax(0,1.1fr) minmax(0,1.7fr)`,
+            columnGap: em(0.8),
+            padding: `0 ${em(1)}`,
+            fontFamily: FONT_BODY,
             fontWeight: 600,
+            fontSize: em(1.05),
+            lineHeight: 1.5,
             color: '#1b3a57',
             textAlign: 'center',
           }}
@@ -136,7 +156,9 @@ function InfographicSheet({
         </div>
 
         {items.length === 0 ? (
-          <div style={{ textAlign: 'center', color: '#4c6b88', padding: '32px 0' }}>ยังไม่มีรายชื่อ</div>
+          <div style={{ textAlign: 'center', color: '#4c6b88', padding: em(1), fontFamily: FONT_BODY }}>
+            ยังไม่มีรายชื่อ
+          </div>
         ) : (
           items.map(({ r, idx, status, lv, days, sub, metaWhen, verb, note }) => {
             const meta = STATUS_META[status];
@@ -144,54 +166,69 @@ function InfographicSheet({
               <div
                 key={r.id}
                 style={{
+                  boxSizing: 'border-box',
                   background: '#ffffff',
-                  borderRadius: '14px',
-                  padding: '10px 16px',
+                  borderRadius: em(0.85),
+                  padding: `${em(0.55)} ${em(1)}`,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '8px',
-                  boxShadow: '0 2px 10px rgba(20,60,100,0.09)',
+                  gap: em(0.4),
+                  boxShadow: `0 ${em(0.1)} ${em(0.4)} rgba(20,60,100,0.1)`,
                 }}
               >
                 <div
                   className={
                     fixedDesktop
-                      ? 'grid'
-                      : 'grid grid-cols-[54px_minmax(0,1fr)] sm:grid-cols-[minmax(0,1.9fr)_76px_minmax(0,1.1fr)_minmax(0,1.7fr)]'
+                      ? ''
+                      : 'grid grid-cols-[48px_minmax(0,1fr)] sm:grid-cols-[minmax(0,1.9fr)_56px_minmax(0,1.1fr)_minmax(0,1.7fr)]'
                   }
                   style={
                     fixedDesktop
                       ? {
-                          gridTemplateColumns: 'minmax(0,1.9fr) 76px minmax(0,1.1fr) minmax(0,1.7fr)',
-                          columnGap: '12px',
+                          boxSizing: 'border-box',
+                          display: 'grid',
+                          gridTemplateColumns: `minmax(0,1.9fr) ${em(3.7)} minmax(0,1.1fr) minmax(0,1.7fr)`,
+                          columnGap: em(0.8),
                           alignItems: 'center',
                         }
-                      : { columnGap: '12px', rowGap: '6px', alignItems: 'center' }
+                      : { boxSizing: 'border-box', columnGap: em(0.8), rowGap: em(0.25), alignItems: 'center' }
                   }
                 >
                   <div
                     className={fixedDesktop ? '' : 'col-start-2 sm:col-start-1 sm:row-start-1'}
                     style={{
+                      boxSizing: 'border-box',
                       display: 'flex',
                       alignItems: 'baseline',
-                      gap: '8px',
+                      gap: em(0.6),
+                      fontFamily: FONT_BODY,
                       fontWeight: 500,
+                      fontSize: em(1.1),
+                      lineHeight: 1.5,
                       color: '#102338',
                       minWidth: 0,
                       overflowWrap: 'anywhere',
                     }}
                   >
-                    <span style={{ color: '#4c6b88', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                    <span
+                      style={{
+                        color: '#4c6b88',
+                        fontVariantNumeric: 'tabular-nums',
+                        flexShrink: 0,
+                        fontFamily: FONT_BODY,
+                      }}
+                    >
                       {idx + 1}.
                     </span>
-                    <span>{r.name || '-'}</span>
+                    <span style={{ fontFamily: FONT_BODY }}>{r.name || '-'}</span>
                   </div>
 
                   <div
                     className={fixedDesktop ? '' : 'col-start-1 row-start-1 row-span-2 sm:col-start-2 sm:row-span-1'}
                     style={{
-                      width: fixedDesktop ? '66px' : '50px',
-                      height: fixedDesktop ? '66px' : '50px',
+                      boxSizing: 'border-box',
+                      width: fixedDesktop ? em(3.4) : '48px',
+                      height: fixedDesktop ? em(3.4) : '48px',
                       justifySelf: 'center',
                     }}
                   >
@@ -201,13 +238,15 @@ function InfographicSheet({
                         alt={r.name || 'รูปพนักงาน'}
                         referrerPolicy="no-referrer"
                         style={{
+                          boxSizing: 'border-box',
                           width: '100%',
                           height: '100%',
                           objectFit: 'cover',
+                          objectPosition: 'top center',
                           borderRadius: '999px',
                           display: 'block',
-                          border: '2px solid #ffffff',
-                          boxShadow: '0 2px 8px rgba(20,60,100,0.28)',
+                          border: `${em(0.12)} solid #ffffff`,
+                          boxShadow: `0 ${em(0.08)} ${em(0.3)} rgba(20,60,100,0.3)`,
                         }}
                       />
                     ) : (
@@ -218,33 +257,47 @@ function InfographicSheet({
                   <div
                     className={fixedDesktop ? '' : 'col-start-2 sm:col-start-3 sm:row-start-1 text-left sm:text-center'}
                     style={{
+                      boxSizing: 'border-box',
                       textAlign: fixedDesktop ? 'center' : undefined,
-                      color: fixedDesktop ? '#102338' : '#33516b',
+                      fontFamily: FONT_BODY,
+                      fontWeight: 400,
+                      fontSize: em(1.1),
+                      lineHeight: 1.5,
+                      color: fixedDesktop ? '#102338' : '#4c6b88',
                       overflowWrap: 'anywhere',
                     }}
                   >
                     {r.pos}
                   </div>
 
-                  <div className={fixedDesktop ? '' : 'col-span-2 sm:col-span-1 sm:col-start-4 sm:row-start-1'}>
+                  <div
+                    className={fixedDesktop ? '' : 'col-span-2 sm:col-span-1 sm:col-start-4 sm:row-start-1'}
+                    style={{ boxSizing: 'border-box' }}
+                  >
                     <div
                       style={{
+                        boxSizing: 'border-box',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '8px',
+                        gap: em(0.45),
                         color: '#ffffff',
-                        fontFamily: '"Prompt", "Noto Sans Thai", system-ui, sans-serif',
+                        fontFamily: FONT_DISPLAY,
                         fontWeight: 600,
-                        borderRadius: '12px',
-                        padding: fixedDesktop ? '10px 14px' : '8px 12px',
+                        fontSize: em(1),
+                        lineHeight: 1.4,
+                        borderRadius: em(0.75),
+                        minHeight: em(2.5),
+                        padding: `${em(0.3)} ${em(0.7)}`,
                         textAlign: 'center',
                         background: meta.igGradient,
                       }}
                     >
-                      <StatusIcon status={status} color={meta.igColor} size={fixedDesktop ? 26 : 20} />
-                      <span>{meta.label}</span>
-                      {sub && <span style={{ fontWeight: 500, opacity: 0.95 }}>{sub}</span>}
+                      <StatusIcon status={status} color={meta.igColor} size={fixedDesktop ? 32 : 22} />
+                      <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 600 }}>{meta.label}</span>
+                      {sub && (
+                        <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 500, opacity: 1 }}>{sub}</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -252,20 +305,26 @@ function InfographicSheet({
                 {lv && (
                   <div
                     style={{
+                      boxSizing: 'border-box',
                       borderTop: '1px dashed #c4daec',
-                      paddingTop: '8px',
-                      fontSize: '0.88em',
+                      paddingTop: em(0.45),
+                      fontFamily: FONT_BODY,
+                      fontSize: em(0.88),
+                      lineHeight: 1.5,
                       color: '#33516b',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '2px',
+                      gap: em(0.15),
                     }}
                   >
-                    <span>
-                      {verb} {metaWhen} ({days} วัน)
+                    <span style={{ fontFamily: FONT_BODY }}>
+                      {verb}
+                      {metaWhen} ({days} วัน)
                     </span>
                     {note && (
-                      <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>รายละเอียด: {note}</span>
+                      <span style={{ fontFamily: FONT_BODY, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                        รายละเอียด: {note}
+                      </span>
                     )}
                   </div>
                 )}
@@ -277,29 +336,35 @@ function InfographicSheet({
 
       <div
         style={{
+          boxSizing: 'border-box',
           display: 'flex',
           flexWrap: 'wrap',
-          gap: '8px',
+          gap: em(0.5),
           justifyContent: 'center',
-          fontSize: fixedDesktop ? '19px' : '14px',
+          fontFamily: FONT_BODY,
+          fontSize: em(0.95),
+          lineHeight: 1.5,
         }}
       >
         <span
           style={{
+            boxSizing: 'border-box',
             background: '#ffffff',
             border: '1px solid #b7d6ee',
             borderRadius: '999px',
-            padding: '4px 16px',
+            padding: `${em(0.15)} ${em(0.9)}`,
+            fontFamily: FONT_BODY,
             fontWeight: 500,
             color: '#16324b',
           }}
         >
-          ทั้งหมด{' '}
+          ทั้งหมด
           <strong
             style={{
-              fontFamily: '"Prompt", "Noto Sans Thai", system-ui, sans-serif',
+              fontFamily: FONT_DISPLAY,
+              fontWeight: 700,
               fontVariantNumeric: 'tabular-nums',
-              marginLeft: '4px',
+              marginLeft: em(0.3),
             }}
           >
             {rows.length}
@@ -309,20 +374,23 @@ function InfographicSheet({
           <span
             key={k}
             style={{
+              boxSizing: 'border-box',
               background: '#ffffff',
               border: '1px solid #b7d6ee',
               borderRadius: '999px',
-              padding: '4px 16px',
+              padding: `${em(0.15)} ${em(0.9)}`,
+              fontFamily: FONT_BODY,
               fontWeight: 500,
               color: '#16324b',
             }}
           >
-            {STATUS_META[k].label}{' '}
+            {STATUS_META[k].label}
             <strong
               style={{
-                fontFamily: '"Prompt", "Noto Sans Thai", system-ui, sans-serif',
+                fontFamily: FONT_DISPLAY,
+                fontWeight: 700,
                 fontVariantNumeric: 'tabular-nums',
-                marginLeft: '4px',
+                marginLeft: em(0.3),
               }}
             >
               {counts[k]}
@@ -380,14 +448,35 @@ export function InfographicModal({
 
   const filename = `daily-status-report-${date || 'export'}.jpg`;
 
+  async function waitFonts() {
+    const ps: Promise<unknown>[] = [];
+    try {
+      if (document.fonts && document.fonts.load) {
+        const sample = 'รายงานสถานภาพการปฏิบัติงานประจำวัน วันศุกร์ที่ ธันวาคม 0123456789 กขคง';
+        ps.push(
+          document.fonts.load('700 46px Prompt', sample),
+          document.fonts.load('600 30px Prompt', sample),
+          document.fonts.load('500 22px Prompt', sample),
+          document.fonts.load('400 24px Sarabun', sample),
+          document.fonts.load('500 24px Sarabun', sample),
+          document.fonts.load('600 24px Sarabun', sample),
+        );
+      }
+      if (document.fonts && document.fonts.ready) {
+        ps.push(document.fonts.ready);
+      }
+    } catch {
+      // ignore font loading errors
+    }
+    await Promise.all(ps.map((p) => Promise.resolve(p).catch(() => undefined)));
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
   async function handleSaveJpg() {
     if (saving || !stageRef.current) return;
     setSaving(true);
     try {
-      if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready;
-      }
-      await new Promise((r) => setTimeout(r, 150));
+      await waitFonts();
 
       const node = stageRef.current;
       const height = node.offsetHeight || 1200;
@@ -400,6 +489,7 @@ export function InfographicModal({
         logging: false,
         windowWidth: 1080,
         // ล้างสไตล์ oklch จาก Tailwind v4 ในสำเนาที่ clone เพื่อไม่ให้ html2canvas 1.4.x error
+        // พร้อมคง Google Fonts (Prompt/Sarabun) และรีเซ็ต box-sizing/line-height ให้ตรงต้นฉบับ
         onclone: (clonedDoc) => {
           clonedDoc.querySelectorAll('style').forEach((styleEl) => {
             if (styleEl.textContent && styleEl.textContent.includes('oklch')) {
@@ -412,14 +502,22 @@ export function InfographicModal({
               linkEl.remove();
             }
           });
+
+          const resetStyle = clonedDoc.createElement('style');
+          resetStyle.textContent = `
+            *, *::before, *::after { box-sizing: border-box; }
+            html, body { margin: 0; padding: 0; font-family: ${FONT_BODY}; font-size: 16px; line-height: 1.5; background: #d9ebf9; }
+            img, svg { display: block; }
+          `;
+          clonedDoc.head.appendChild(resetStyle);
+
           const cloneRoot = clonedDoc.querySelector('[data-ig-stage="true"]') as HTMLElement | null;
           if (cloneRoot) {
-            cloneRoot.style.position = 'static';
+            cloneRoot.style.position = 'absolute';
             cloneRoot.style.left = '0';
+            cloneRoot.style.top = '0';
+            cloneRoot.style.width = '1080px';
           }
-          clonedDoc.querySelectorAll('.grid').forEach((el) => {
-            (el as HTMLElement).style.display = 'grid';
-          });
         },
       });
 
@@ -468,9 +566,15 @@ export function InfographicModal({
       <div
         data-ig-stage="true"
         aria-hidden="true"
-        className="fixed -left-[20000px] top-0 w-[1080px] pointer-events-none"
+        style={{
+          position: 'fixed',
+          left: '-20000px',
+          top: 0,
+          width: '1080px',
+          pointerEvents: 'none',
+        }}
       >
-        <div ref={stageRef} className="w-[1080px]">
+        <div ref={stageRef} style={{ width: '1080px' }}>
           <InfographicSheet title={title} date={date} rows={rows} leaves={leaves} fixedDesktop />
         </div>
       </div>

@@ -1,9 +1,10 @@
 import type { StatusKey } from '../types';
 
 export function StatusIcon({ status, color = 'currentColor', size = 20 }: { status: StatusKey; color?: string; size?: number }) {
+  const svgStyle = { display: 'block', flexShrink: 0, width: size, height: size } as const;
   if (status === 'work') {
     return (
-      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0">
+      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0" style={svgStyle}>
         <circle cx="12" cy="12" r="11" fill="#ffffff" />
         <path
           d="M6.5 12.5l3.7 3.7 7.3-7.6"
@@ -18,7 +19,7 @@ export function StatusIcon({ status, color = 'currentColor', size = 20 }: { stat
   }
   if (status === 'sick') {
     return (
-      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0">
+      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0" style={svgStyle}>
         <circle cx="12" cy="12" r="11" fill="#ffffff" />
         <path d="M8 8l8 8M16 8l-8 8" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" />
       </svg>
@@ -26,7 +27,7 @@ export function StatusIcon({ status, color = 'currentColor', size = 20 }: { stat
   }
   if (status === 'personal') {
     return (
-      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0">
+      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0" style={svgStyle}>
         <circle cx="12" cy="12" r="11" fill="#ffffff" />
         <path
           d="M7 8.5h10v8.5H7zM9.5 8.5V7a2.5 2.5 0 0 1 5 0v1.5"
@@ -40,7 +41,7 @@ export function StatusIcon({ status, color = 'currentColor', size = 20 }: { stat
     );
   }
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0">
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0" style={svgStyle}>
       <circle cx="12" cy="12" r="11" fill="#ffffff" />
       <path
         d="M12 5.5l6 3v1.5H6V8.5zM8 11.5v5M12 11.5v5M16 11.5v5M6 18h12"
@@ -57,7 +58,7 @@ export function StatusIcon({ status, color = 'currentColor', size = 20 }: { stat
 export function InfographicAvatarFallback({ name }: { name: string }) {
   const female = /^\s*(นางสาว|นาง|น\.ส\.)/.test(name || '');
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className="w-full h-full block">
+    <svg viewBox="0 0 64 64" aria-hidden="true" className="w-full h-full block" style={{ width: '100%', height: '100%', display: 'block' }}>
       <circle cx="32" cy="32" r="31" fill="#bfe3f7" stroke="#ffffff" strokeWidth="2" />
       <path d="M9 54c3-9 12-13 23-13s20 4 23 13a31 31 0 0 1-46 0z" fill="#26394f" />
       {female && (
