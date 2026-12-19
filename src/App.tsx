@@ -381,6 +381,11 @@ export default function App() {
   }
 
   async function handleLogout() {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      await flushSave();
+    }
     if (mode === 'live' && apiUrl && sessionToken) {
       await gasLogout(apiUrl, sessionToken);
     }
@@ -433,20 +438,48 @@ export default function App() {
     });
   }
 
+  function saveDemoSnapshot(nextRows: StaffRow[]) {
+    const cur = latestRef.current;
+    const payload = buildPayload(cur.title, nextRows, cur.leaves);
+    const photoMap = new Map(nextRows.map((r) => [r.id, r.photo]));
+    const ok = writeJson(DEMO_DATA_KEY, {
+      title: payload.title,
+      rows: payload.rows.map((r) => ({ ...r, photo: photoMap.get(r.id) })),
+      leaves: payload.leaves,
+    });
+    if (!ok) {
+      setSyncText('พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็ม');
+      setSyncErr(true);
+      showToast('พื้นที่ในเบราว์เซอร์เต็ม แนะนำให้เชื่อม Google Drive เพื่อเก็บรูปถาวร');
+      return false;
+    }
+    setSyncText('บันทึกในเครื่องแล้ว');
+    setSyncErr(false);
+    return true;
+  }
+
   async function handleUploadPhoto(pid: string, dataUrl: string, oldId: string) {
     const target = rows.find((r) => r.id === pid);
     const prevPhoto = target?.photo;
     const prevPhotoId = target?.photoId;
 
-    setRows((prev) => prev.map((r) => (r.id === pid ? { ...r, photo: dataUrl } : r)));
+    const previewRows = rows.map((r) => (r.id === pid ? { ...r, photo: dataUrl } : r));
+    setRows(previewRows);
+    latestRef.current = { ...latestRef.current, rows: previewRows };
 
     if (mode !== 'live') {
-      scheduleSave();
-      showToast('ใส่รูปภาพเรียบร้อยแล้ว');
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (saveDemoSnapshot(previewRows)) {
+        showToast('บันทึกรูปภาพเรียบร้อยแล้ว');
+      }
       return;
     }
 
     setSyncText('กำลังอัปโหลดรูป…');
+    setSyncErr(false);
     try {
       const res = await gasUploadPhoto(apiUrl, sessionToken, pid, dataUrl, oldId);
       if (res.unauthorized) {
@@ -458,13 +491,46 @@ export default function App() {
       if (!res.ok || !res.fileId) {
         throw new Error(res.error || 'อัปโหลดรูปไม่สำเร็จ');
       }
-      setRows((prev) => prev.map((r) => (r.id === pid ? { ...r, photoId: res.fileId, photo: dataUrl } : r)));
-      scheduleSave();
-      showToast('อัปโหลดรูปภาพลง Google Drive เรียบร้อยแล้ว');
-    } catch (err) {
-      setRows((prev) =>
-        prev.map((r) => (r.id === pid ? { ...r, photo: prevPhoto, photoId: prevPhotoId } : r)),
+
+      const nextRows = latestRef.current.rows.map((r) =>
+        r.id === pid ? { ...r, photoId: res.fileId, photo: dataUrl } : r,
       );
+      setRows(nextRows);
+      latestRef.current = { ...latestRef.current, rows: nextRows };
+
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+
+      if (typeof res.rev === 'number') {
+        // Code.gs เวอร์ชันใหม่บันทึก photoId ลงชีตให้เรียบร้อยแล้ว
+        setRev(res.rev);
+        latestRef.current = { ...latestRef.current, rev: res.rev };
+      } else {
+        // รองรับ Code.gs เวอร์ชันเดิม: บันทึก photoId ลงชีตทันทีไม่รอ debounce
+        const cur = latestRef.current;
+        const saveRes = await gasSaveState(
+          cur.apiUrl,
+          cur.sessionToken,
+          buildPayload(cur.title, nextRows, cur.leaves),
+          cur.rev,
+        );
+        if (saveRes.ok && typeof saveRes.rev === 'number') {
+          setRev(saveRes.rev);
+          latestRef.current = { ...latestRef.current, rev: saveRes.rev };
+        }
+      }
+
+      setSyncText('บันทึกรูปใน Google Drive และ Google Sheet แล้ว');
+      setSyncErr(false);
+      showToast('อัปโหลดและบันทึกรูปภาพเรียบร้อยแล้ว');
+    } catch (err) {
+      const rolledBack = latestRef.current.rows.map((r) =>
+        r.id === pid ? { ...r, photo: prevPhoto, photoId: prevPhotoId } : r,
+      );
+      setRows(rolledBack);
+      latestRef.current = { ...latestRef.current, rows: rolledBack };
       setSyncText('อัปโหลดรูปไม่สำเร็จ');
       setSyncErr(true);
       throw err;
@@ -472,9 +538,23 @@ export default function App() {
   }
 
   async function handleDeletePhoto(pid: string, photoId: string) {
-    setRows((prev) => prev.map((r) => (r.id === pid ? { ...r, photo: undefined, photoId: undefined } : r)));
-    scheduleSave();
-    if (mode === 'live' && photoId) {
+    const nextRows = rows.map((r) => (r.id === pid ? { ...r, photo: undefined, photoId: undefined } : r));
+    setRows(nextRows);
+    latestRef.current = { ...latestRef.current, rows: nextRows };
+
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+
+    if (mode !== 'live') {
+      saveDemoSnapshot(nextRows);
+      showToast('ลบรูปภาพแล้ว');
+      return;
+    }
+
+    await flushSave();
+    if (photoId) {
       try {
         await gasDeletePhoto(apiUrl, sessionToken, photoId);
       } catch {

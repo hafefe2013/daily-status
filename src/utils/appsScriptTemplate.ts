@@ -118,8 +118,8 @@ function doPost(e) {
     }
 
     if (action === 'uploadPhoto') {
-      const fileId = uploadPhoto_(body.pid, body.dataUrl, body.oldId);
-      return jsonOut_({ ok: true, fileId: fileId });
+      const up = uploadPhoto_(body.pid, body.dataUrl, body.oldId);
+      return jsonOut_({ ok: true, fileId: up.fileId, rev: up.rev });
     }
 
     if (action === 'deletePhoto') {
@@ -381,10 +381,11 @@ function uploadPhoto_(pid, dataUrl, oldId) {
   if (m[2].length > MAX_IMAGE_BASE64_LEN) throw new Error('ไฟล์รูปมีขนาดใหญ่เกินกำหนด');
   const mime = m[1] === 'png' ? 'image/png' : 'image/jpeg';
   const ext = m[1] === 'png' ? 'png' : 'jpg';
+  const cleanPid = s_(pid, 40);
   const blob = Utilities.newBlob(
     Utilities.base64Decode(m[2]),
     mime,
-    'photo-' + s_(pid, 40).replace(/[^\\w-]/g, '') + '-' + Date.now() + '.' + ext
+    'photo-' + cleanPid.replace(/[^\\w-]/g, '') + '-' + Date.now() + '.' + ext
   );
   let folder;
   try {
@@ -393,8 +394,44 @@ function uploadPhoto_(pid, dataUrl, oldId) {
     throw new Error('เปิดโฟลเดอร์ไม่ได้ (' + e.message + ')');
   }
   const file = folder.createFile(blob);
+  const newId = file.getId();
   if (oldId) trash_(oldId);
-  return file.getId();
+
+  // อัปเดต photoId ลง Google Sheet ทันที ป้องกันรูปหายหากผู้ใช้ล็อกออกหรือรีเฟรชก่อน saveState
+  let nextRev = undefined;
+  const lock = LockService.getScriptLock();
+  if (lock.tryLock(10000)) {
+    try {
+      const sh = getSheet_();
+      const values = readValues_(sh);
+      let updated = false;
+      for (let i = 0; i < values.length; i++) {
+        if (values[i][0] === 'person' && values[i][1] === cleanPid) {
+          const cell = sh.getRange(i + 2, 5);
+          cell.setNumberFormat('@');
+          cell.setValue(newId);
+          updated = true;
+          break;
+        }
+      }
+      if (updated) {
+        const cur = readRev_(values);
+        nextRev = cur + 1;
+        for (let j = 0; j < values.length; j++) {
+          if (values[j][0] === 'meta' && values[j][1] === 'rev') {
+            const revCell = sh.getRange(j + 2, 3);
+            revCell.setNumberFormat('@');
+            revCell.setValue(String(nextRev));
+            break;
+          }
+        }
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  return { fileId: newId, rev: nextRev };
 }
 
 function trash_(id) {
