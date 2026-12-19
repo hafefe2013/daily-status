@@ -69,6 +69,26 @@ export function shortDate(s: string): string {
   return `${d.getDate()} ${MONSHORT[d.getMonth()]} ${d.getFullYear() + 543}`;
 }
 
+export function fiscalYearOfDate(d: Date): number {
+  return d.getMonth() + 1 >= 10 ? d.getFullYear() + 1 : d.getFullYear();
+}
+
+export function fiscalYearOfYmd(s: string): number {
+  const p = (s || '').split('-');
+  const y = Number(p[0]);
+  const m = Number(p[1]);
+  if (!y || !m) return fiscalYearOfDate(new Date());
+  return m >= 10 ? y + 1 : y;
+}
+
+export function fiscalYearRange(fy: number): { start: string; end: string; beYear: number; label: string } {
+  const start = `${fy - 1}-10-01`;
+  const end = `${fy}-09-30`;
+  const beYear = fy + 543;
+  const label = `${shortDate(start)} – ${shortDate(end)}`;
+  return { start, end, beYear, label };
+}
+
 export function uid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return 'r' + crypto.randomUUID().slice(0, 8);

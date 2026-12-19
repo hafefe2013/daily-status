@@ -8,7 +8,7 @@ import {
   type LeaveType,
   type StaffRow,
 } from '../types';
-import { addDays, diffDays, shortDate, todayYmd } from '../utils/dateUtils';
+import { addDays, diffDays, fiscalYearOfDate, fiscalYearOfYmd, fiscalYearRange, shortDate, todayYmd } from '../utils/dateUtils';
 import { exportLeaveStatsToExcel } from '../utils/excelExport';
 
 interface LeaveViewProps {
@@ -21,8 +21,8 @@ interface LeaveViewProps {
 }
 
 export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onToast }: LeaveViewProps) {
-  const currentYear = new Date().getFullYear();
-  const [lvYear, setLvYear] = useState(currentYear);
+  const currentFiscalYear = fiscalYearOfDate(new Date());
+  const [lvYear, setLvYear] = useState(currentFiscalYear);
   const [personId, setPersonId] = useState(rows[0]?.id || '');
   const [type, setType] = useState<LeaveType>('sick');
   const [from, setFrom] = useState(todayYmd());
@@ -33,17 +33,19 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
   const activePersonId = rows.some((r) => r.id === personId) ? personId : rows[0]?.id || '';
 
   const availableYears = useMemo(() => {
-    const set = new Set<number>([currentYear, lvYear]);
+    const set = new Set<number>([currentFiscalYear, lvYear]);
     leaves.forEach((l) => {
-      set.add(Number(l.from.slice(0, 4)));
-      set.add(Number(l.to.slice(0, 4)));
+      set.add(fiscalYearOfYmd(l.from));
+      set.add(fiscalYearOfYmd(l.to));
     });
     return Array.from(set).sort((a, b) => b - a);
-  }, [leaves, currentYear, lvYear]);
+  }, [leaves, currentFiscalYear, lvYear]);
+
+  const fyRange = useMemo(() => fiscalYearRange(lvYear), [lvYear]);
 
   const { statRows, totals, inYearLeaves } = useMemo(() => {
-    const y0 = `${lvYear}-01-01`;
-    const y1 = `${lvYear}-12-31`;
+    const y0 = fyRange.start;
+    const y1 = fyRange.end;
     const map = new Map<string, LeaveStatRow>();
 
     const personInfo = (pid: string, l?: LeaveRecord) => {
@@ -96,7 +98,7 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
       totals: tot,
       inYearLeaves: filtered.slice().sort((a, b) => (a.from < b.from ? 1 : -1)),
     };
-  }, [rows, leaves, lvYear]);
+  }, [rows, leaves, fyRange]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -111,7 +113,7 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
     const ok = onAddLeave(activePersonId, type, from, to, note.trim());
     if (ok) {
       setNote('');
-      setLvYear(Number(from.slice(0, 4)));
+      setLvYear(fiscalYearOfYmd(from));
     }
   }
 
@@ -122,7 +124,7 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
     }
     setExporting(true);
     try {
-      await exportLeaveStatsToExcel(title, lvYear, statRows);
+      await exportLeaveStatsToExcel(title, lvYear, statRows, inYearLeaves);
       onToast('ส่งออกไฟล์ Excel เรียบร้อยแล้ว');
     } catch {
       onToast('สร้างไฟล์ Excel ไม่สำเร็จ กรุณาลองอีกครั้ง');
@@ -237,16 +239,19 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-display font-semibold text-lg m-0">สถิติการลา</h2>
             <select
-              aria-label="เลือกปี"
+              aria-label="เลือกปีงบประมาณ"
               value={lvYear}
               onChange={(e) => setLvYear(Number(e.target.value))}
               className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm min-h-[38px] tabular-nums"
             >
-              {availableYears.map((y) => (
-                <option key={y} value={y}>
-                  พ.ศ. {y + 543}
-                </option>
-              ))}
+              {availableYears.map((y) => {
+                const range = fiscalYearRange(y);
+                return (
+                  <option key={y} value={y}>
+                    ปีงบประมาณ {range.beYear} ({range.label})
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -260,6 +265,10 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
             <span>{exporting ? 'กำลังสร้างไฟล์…' : 'ส่งออกข้อมูล (Excel)'}</span>
           </button>
         </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400 m-0 -mt-2 tabular-nums">
+          ช่วงเวลาปีงบประมาณ พ.ศ. {fyRange.beYear}: {shortDate(fyRange.start)} ถึง {shortDate(fyRange.end)}
+        </p>
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[32rem] text-sm">
@@ -320,10 +329,15 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
 
       {/* Yearly leave list */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
-        <h2 className="font-display font-semibold text-lg m-0">รายการลาทั้งหมดของปี พ.ศ. {lvYear + 543}</h2>
+        <h2 className="font-display font-semibold text-lg m-0">
+          รายการลาทั้งหมดของปีงบประมาณ พ.ศ. {fyRange.beYear}{' '}
+          <span className="text-sm font-normal text-slate-500 dark:text-slate-400 tabular-nums">
+            ({fyRange.label})
+          </span>
+        </h2>
         {inYearLeaves.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400 py-6 text-center m-0">
-            ยังไม่มีบันทึกการลาในปีนี้
+            ยังไม่มีบันทึกการลาในปีงบประมาณนี้
           </p>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800/80 list-none m-0 p-0">

@@ -45,6 +45,13 @@
   text-shadow: 0 0 0.12em #ffffff, 0 0 0.25em #ffffff, 0 0.04em 0.12em rgba(12, 26, 42, 0.22);
 }
 
+/* html2canvas 1.4.x inserts a 1x1 inline GIF into document.body to measure font baselines.
+ * Tailwind v4 Preflight sets img { display: block }, pushing that probe onto a new line
+ * and shifting every Thai/Latin text node downward out of pills and badges. */
+img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"] {
+  display: inline !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

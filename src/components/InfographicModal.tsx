@@ -507,7 +507,8 @@ export function InfographicModal({
           resetStyle.textContent = `
             *, *::before, *::after { box-sizing: border-box; }
             html, body { margin: 0; padding: 0; font-family: ${FONT_BODY}; font-size: 16px; line-height: 1.5; background: #d9ebf9; }
-            img, svg { display: block; }
+            svg { display: block; }
+            img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"] { display: inline !important; }
           `;
           clonedDoc.head.appendChild(resetStyle);
 
