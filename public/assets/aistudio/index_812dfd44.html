@@ -1,0 +1,1039 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<base target="_top">
+<title>รายงานสถานภาพประจำวัน</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Sarabun:wght@400;500;600&display=swap">
+<style>
+/* Layout: one report sheet. Title and date on top, a summary strip, then one row per person (no. / name / position / status pill). Rows stack into cards on phones. */
+:root{
+  --bg:#e8f1fa;
+  --surface:#ffffff;
+  --surface-2:#f3f8fd;
+  --fg:#14283d;
+  --muted:#5a7189;
+  --line:#d0e0ef;
+  --accent:#1f6fd1;
+  --accent-fg:#ffffff;
+  --ok:#1b8a4b;
+  --sick:#c9302c;
+  --leave:#b45309;
+  --gov:#3b5bc4;
+  --pill-fg:#ffffff;
+  --shadow:0 1px 2px rgba(20,40,61,.06),0 6px 18px rgba(20,40,61,.06);
+  --font-display:"Prompt","Noto Sans Thai",system-ui,sans-serif;
+  --font-body:"Sarabun","Noto Sans Thai",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1925;--surface:#15263a;--surface-2:#1b2f46;--fg:#e7eff8;--muted:#8ea5bc;--line:#27425c;
+    --accent:#5aa2f0;--accent-fg:#0b1a2b;--ok:#1f8f50;--sick:#c93f3b;--leave:#b45309;--gov:#4a68d0;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1925;--surface:#15263a;--surface-2:#1b2f46;--fg:#e7eff8;--muted:#8ea5bc;--line:#27425c;
+  --accent:#5aa2f0;--accent-fg:#0b1a2b;--ok:#1f8f50;--sick:#c93f3b;--leave:#b45309;--gov:#4a68d0;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:17px;line-height:1.5;
+  padding-block:28px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.sheet{max-width:60rem;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* header */
+.head{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.title{
+  width:100%;border:0;background:transparent;text-align:center;
+  font-family:var(--font-display);font-weight:700;font-size:clamp(1.6rem,4.5vw,2.6rem);line-height:1.25;
+  border-radius:12px;padding:4px 8px;text-wrap:balance;
+}
+.title:hover{background:var(--surface-2)}
+.datebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.datepill{
+  background:var(--accent);color:var(--accent-fg);font-family:var(--font-display);font-weight:600;
+  font-size:1.2rem;padding:6px 22px;border-radius:999px;
+}
+.datectl{display:flex;gap:8px;align-items:center}
+.datectl label{color:var(--muted);font-size:.95rem}
+input[type="date"]{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px;
+}
+.btn{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 14px;min-height:40px;
+  cursor:pointer;font-weight:500;
+}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.primary:hover{filter:brightness(1.07)}
+
+/* summary */
+.summary{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{
+  display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);
+  border-radius:999px;padding:4px 14px 4px 6px;font-size:.95rem;
+}
+.chip b{
+  min-width:1.9rem;height:1.9rem;border-radius:999px;display:grid;place-items:center;color:var(--pill-fg);
+  font-family:var(--font-display);font-weight:600;font-size:.95rem;font-variant-numeric:tabular-nums;
+}
+.chip[data-s="work"] b{background:var(--ok)}
+.chip[data-s="sick"] b{background:var(--sick)}
+.chip[data-s="personal"] b{background:var(--leave)}
+.chip[data-s="official"] b{background:var(--gov)}
+
+/* table */
+.panel{background:var(--surface-2);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow)}
+.cols,.row{
+  display:grid;align-items:center;column-gap:12px;
+  grid-template-columns:2rem 3rem minmax(0,1.5fr) minmax(0,1fr) 17.5rem 2.5rem;
+}
+.cols{padding:2px 14px 10px;color:var(--muted);font-weight:600;font-size:.95rem}
+.cols span:nth-child(3),.cols span:nth-child(4),.cols span:nth-child(5){padding-left:2px}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.no{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:600}
+.avwrap{position:relative;width:2.6rem;height:2.6rem}
+.avatar{
+  width:100%;height:100%;padding:0;overflow:hidden;cursor:pointer;
+  border-radius:999px;display:grid;place-items:center;
+  background:var(--surface-2);border:2px solid var(--line);color:var(--accent);
+  font-family:var(--font-display);font-weight:600;font-size:1.1rem;
+}
+.avatar:hover{border-color:var(--accent)}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avwrap .cam{
+  position:absolute;right:-4px;bottom:-4px;width:1.15rem;height:1.15rem;border-radius:999px;
+  background:var(--accent);color:var(--accent-fg);border:2px solid var(--surface);
+  display:grid;place-items:center;pointer-events:none;
+}
+.avwrap .cam svg{width:.62rem;height:.62rem}
+.avx{
+  position:absolute;left:-5px;top:-5px;width:1.25rem;height:1.25rem;border-radius:999px;padding:0;
+  background:var(--surface);border:1px solid var(--line);color:var(--sick);cursor:pointer;
+  display:grid;place-items:center;
+}
+.avx[hidden]{display:none!important}
+.avx svg{width:.6rem;height:.6rem}
+.field{
+  width:100%;min-width:0;background:transparent;border:1px solid transparent;border-radius:10px;
+  padding:6px 8px;min-height:42px;
+}
+.field:hover{border-color:var(--line)}
+.field:focus{border-color:var(--accent);background:var(--surface-2)}
+.field::placeholder{color:var(--muted)}
+.pillwrap{display:flex;align-items:center;gap:8px;min-width:0}
+.pill{
+  display:flex;align-items:center;gap:8px;flex:1;min-width:0;color:var(--pill-fg);border-radius:12px;
+  padding:0 12px;min-height:46px;font-family:var(--font-display);font-weight:600;
+}
+.pill[data-s="work"]{background:var(--ok)}
+.pill[data-s="sick"]{background:var(--sick)}
+.pill[data-s="personal"]{background:var(--leave)}
+.pill[data-s="official"]{background:var(--gov)}
+.pill svg{flex:none;width:22px;height:22px}
+.pill[data-s="work"] .ico{color:var(--ok)}
+.pill[data-s="sick"] .ico{color:var(--sick)}
+.pill[data-s="personal"] .ico{color:var(--leave)}
+.pill[data-s="official"] .ico{color:var(--gov)}
+.pill .ico{display:flex}
+.pill select{
+  appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;
+  font-family:inherit;font-weight:inherit;font-size:1rem;min-height:44px;cursor:pointer;min-width:0;
+  padding:0 18px 0 0;flex:1;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 2px center;
+}
+.pill select option{color:var(--fg);background:var(--surface);font-family:var(--font-body)}
+.pill .sub{font-weight:500;font-size:.95rem;opacity:.95;white-space:nowrap}
+.daysbox{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted);font-size:.95rem}
+.daysbox input{
+  width:3.4rem;text-align:center;background:var(--surface);border:1px solid var(--line);
+  border-radius:10px;padding:4px;min-height:40px;font-variant-numeric:tabular-nums;
+}
+.daysbox[hidden]{display:none!important}
+.del{
+  width:40px;height:40px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--muted);
+  cursor:pointer;display:grid;place-items:center;
+}
+.del:hover{background:var(--surface-2);border-color:var(--line);color:var(--sick)}
+.del svg{width:18px;height:18px}
+
+.daysbox input[readonly]{background:transparent;border-color:transparent;cursor:default;font-weight:600;color:var(--fg)}
+.detail{
+  grid-column:3 / -1;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-top:8px;
+  padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;
+}
+.detail[hidden]{display:none!important}
+.dl{display:flex;flex-direction:column;gap:2px;font-size:.88rem;color:var(--muted);min-width:0}
+.dl input,.dl textarea{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px;
+  color:var(--fg);font-size:1rem;
+}
+.dl.note{flex:1 1 100%}
+.dl.note[hidden]{display:none!important}
+.dl textarea{width:100%;resize:vertical;font-family:var(--font-body);line-height:1.4}
+.dsum{
+  align-self:flex-end;min-height:40px;display:flex;align-items:center;font-weight:600;color:var(--fg);
+  font-variant-numeric:tabular-nums;
+}
+.empty{text-align:center;color:var(--muted);padding:28px 8px}
+.foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:12px}
+.foot .left{display:flex;gap:10px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:.9rem;margin:0}
+.copyout{
+  width:100%;min-height:8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  padding:10px;font-family:var(--font-body);resize:vertical;margin-top:10px
+}
+.copyout[hidden]{display:none!important}
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 16px;display:flex;gap:14px;align-items:center;
+  box-shadow:var(--shadow);max-width:calc(100% - 32px);z-index:60
+}
+.toast[hidden]{display:none!important}
+.toast button{background:transparent;border:0;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:32px}
+
+/* export preview: a fixed light "image" that is meant to be screenshotted, so it keeps its own colors in both themes */
+.exp{
+  position:fixed;inset:0;z-index:30;background:rgba(8,18,30,.84);display:flex;flex-direction:column;gap:10px;
+  padding-top:calc(12px + env(safe-area-inset-top,0px));
+  padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.exp[hidden]{display:none!important}
+.exp-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;color:#fff;width:min(100%,64rem);margin:0 auto}
+.exp-bar .acts{display:flex;gap:8px;flex-wrap:wrap}
+.exp-bar p{margin:0;font-size:.95rem}
+.exp-scroll{flex:1;min-height:0;overflow:auto}
+.igwrap{width:min(100%,64rem);margin:0 auto;container-type:inline-size}
+.ig{
+  font-family:var(--font-body);font-size:clamp(13px,2.15cqw,22px);color:#102338;
+  padding:1.5em 1.5em 1.7em;border-radius:1.2em;display:flex;flex-direction:column;gap:1em;
+  background:
+    radial-gradient(circle at 0% 0%,#ffffff 0,rgba(255,255,255,0) 38%),
+    radial-gradient(circle at 100% 100%,#b6daf4 0,rgba(182,218,244,0) 45%),
+    linear-gradient(180deg,#e8f3fd,#cde5f8);
+}
+.ig-title{
+  margin:0;text-align:center;font-family:var(--font-display);font-weight:700;font-size:2.1em;line-height:1.25;color:#0c1a2a;
+  text-shadow:0 0 .12em #fff,0 0 .25em #fff,0 .04em .12em rgba(12,26,42,.25);text-wrap:balance;
+}
+.ig-date{
+  align-self:center;background:linear-gradient(180deg,#3b8bf0,#1c5ccc);color:#fff;font-family:var(--font-display);
+  font-weight:600;font-size:1.35em;padding:.12em 1.2em;border-radius:999px;box-shadow:0 .15em .5em rgba(28,92,204,.35);text-align:center;
+}
+.ig-date b{color:#ffe45c;font-weight:700}
+.ig-panel{background:rgba(255,255,255,.55);border:1px solid #b7d6ee;border-radius:1em;padding:.8em;display:flex;flex-direction:column;gap:.6em}
+.ig-head,.ig-row{
+  display:grid;grid-template-columns:minmax(0,1.9fr) 3.7em minmax(0,1.1fr) minmax(0,1.7fr);
+  grid-template-areas:"name av pos st";column-gap:.8em;align-items:center;
+}
+.ig-head{padding:0 1em;font-weight:600;font-size:1.05em;color:#1b3a57;text-align:center}
+.ig-head span:first-child{text-align:left}
+.ig-row{background:#fff;border-radius:.85em;padding:.55em 1em;box-shadow:0 .1em .4em rgba(20,60,100,.1);row-gap:.4em}
+.ig-row.has-meta{grid-template-areas:"name av pos st" "meta meta meta meta"}
+.ig-name{grid-area:name;display:flex;gap:.6em;align-items:baseline;font-weight:500;font-size:1.1em;min-width:0;overflow-wrap:anywhere}
+.ig-no{color:#4c6b88;font-variant-numeric:tabular-nums;flex:none}
+.ig-av{grid-area:av;width:3.4em;height:3.4em;justify-self:center}
+.ig-av img{width:100%;height:100%;display:block;border-radius:999px;border:.12em solid #fff;box-shadow:0 .08em .3em rgba(20,60,100,.3)}
+.ig-av svg{width:100%;height:100%;display:block}
+.ig-pos{grid-area:pos;text-align:center;font-size:1.1em;overflow-wrap:anywhere}
+.ig-st{grid-area:st}
+.ig-pill{
+  display:flex;align-items:center;justify-content:center;gap:.45em;color:#fff;font-family:var(--font-display);font-weight:600;
+  border-radius:.75em;min-height:2.5em;padding:.3em .7em;text-align:center;
+}
+.ig-pill svg{width:1.45em;height:1.45em;flex:none}
+.ig-sub{font-weight:500}
+.ig-s-work{background:linear-gradient(180deg,#2fb25a,#1d9447)}
+.ig-s-sick{background:linear-gradient(180deg,#ec5249,#d13a33)}
+.ig-s-personal{background:linear-gradient(180deg,#f7a931,#ec8d11)}
+.ig-s-official{background:linear-gradient(180deg,#4b86ec,#2f64d4)}
+.ig-meta{
+  grid-area:meta;border-top:1px dashed #c4daec;padding-top:.45em;font-size:.88em;color:#33516b;
+  display:flex;flex-direction:column;gap:.15em;
+}
+.ig-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.ig-empty{text-align:center;color:#4c6b88;padding:1em}
+.ig-sum{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center;font-size:.95em}
+.ig-sum span{background:#fff;border:1px solid #b7d6ee;border-radius:999px;padding:.15em .9em;font-weight:500;color:#16324b}
+.ig-sum b{font-family:var(--font-display);font-variant-numeric:tabular-nums;margin-left:.3em}
+@container (max-width:620px){
+  .ig{font-size:15px;padding:1.2em 1em 1.4em}
+  .ig-head{display:none}
+  .ig-av{width:3em;height:3em}
+  .ig-row{grid-template-columns:3em minmax(0,1fr);grid-template-areas:"av name" "av pos" "st st";column-gap:.8em;row-gap:.25em}
+  .ig-row.has-meta{grid-template-areas:"av name" "av pos" "st st" "meta meta"}
+  .ig-pos{text-align:left;color:#4c6b88}
+  .ig-st{margin-top:.3em}
+}
+
+.igwrap.stage{position:fixed;left:-20000px;top:0;width:1080px;max-width:none;margin:0}
+.stage .ig{border-radius:0}
+.resview{position:fixed;inset:0;z-index:50;background:rgba(8,18,30,.94);display:flex;flex-direction:column;gap:10px;
+  padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.resview[hidden]{display:none!important}
+.resview p{margin:0;color:#fff;text-align:center}
+.resview .rv{flex:1;min-height:0;overflow:auto;text-align:center}
+.resview img{max-width:100%;height:auto;border-radius:8px}
+
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+a.btn.primary{color:var(--accent-fg)}
+a.btn[hidden]{display:none!important}
+.sync{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:.85rem;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:2px 12px;color:var(--muted);z-index:55}
+.sync:empty{display:none}
+.loading{position:fixed;inset:0;z-index:80;background:var(--bg);display:grid;place-items:center;text-align:center;padding:24px}
+.loading[hidden]{display:none!important}
+.tabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.tab{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 22px;min-height:44px;cursor:pointer;font-family:var(--font-display);font-weight:600}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.pg{display:flex;flex-direction:column;gap:20px}
+.pg[hidden]{display:none!important}
+.lvform{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end}
+.dl select{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:40px;font-size:1rem}
+.sh{font-family:var(--font-display);font-weight:600;margin:0 0 10px;font-size:1.1rem;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.tbl-wrap{overflow-x:auto}
+table.stt{width:100%;border-collapse:collapse;min-width:30rem;font-size:.95rem}
+.stt th,.stt td{padding:8px 6px;text-align:center;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.stt td.l,.stt th.l{text-align:left}
+.stt small{display:block;color:var(--muted)}
+.stt tfoot td{font-weight:700;border-bottom:0}
+.lvl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.lv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.tag{color:#fff;border-radius:999px;padding:2px 12px;font-family:var(--font-display);font-weight:600;font-size:.9rem;white-space:nowrap}
+.tag[data-s="sick"]{background:var(--sick)}.tag[data-s="personal"]{background:var(--leave)}.tag[data-s="official"]{background:var(--gov)}
+.lvs{font-size:.9rem;margin-top:2px}.lvs.up{color:var(--accent)}.lvs.now{color:var(--leave);font-weight:600}.lvs.done{color:var(--muted)}
+.lvn{font-size:.9rem;color:var(--muted);overflow-wrap:anywhere}
+@media (max-width:760px){
+  .cols{display:none}
+  .row{
+    grid-template-columns:2.6rem minmax(0,1fr) 2.5rem;
+    grid-template-areas:"av name del" "av pos pos" "pill pill pill" "det det det";
+    row-gap:4px;
+  }
+  .no{display:none}
+  .avwrap{grid-area:av;align-self:start;margin-top:4px}
+  .nm{grid-area:name}
+  .ps{grid-area:pos}
+  .st{grid-area:pill;margin-top:6px}
+  .del{grid-area:del}
+  .detail{grid-area:det}
+  .pillwrap{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:no-preference){
+  .row{transition:border-color .15s}
+  .pill{transition:background-color .15s}
+}
+</style>
+
+<main class="sheet">
+  <nav class="tabs" role="tablist" aria-label="หัวข้อหลัก">
+    <button class="tab" id="tabReport" role="tab" type="button">รายงานสถานภาพ</button>
+    <button class="tab" id="tabLeave" role="tab" type="button">บันทึกการลา</button>
+  </nav>
+  <div class="pg" id="pgReport">
+  <header class="head">
+    <input class="title" id="title" aria-label="หัวเรื่องรายงาน" value="รายงานสถานภาพการปฏิบัติงานประจำวัน">
+    <div class="datebar">
+      <div class="datepill" id="dateText" aria-live="polite"></div>
+      <div class="datectl">
+        <label for="date">เลือกวันที่</label>
+        <input type="date" id="date">
+        <button class="btn" id="today" type="button">วันนี้</button>
+      </div>
+    </div>
+    <div class="summary" id="summary" aria-label="สรุปจำนวน"></div>
+    <p class="hint" id="autoNote" hidden></p>
+  </header>
+
+  <section class="panel">
+    <div class="cols" aria-hidden="true">
+      <span>ที่</span><span></span><span>ชื่อ-สกุล</span><span>ตำแหน่ง</span><span>สถานภาพ</span><span></span>
+    </div>
+    <ul class="list" id="list"></ul>
+    <p class="empty" id="empty" hidden>ยังไม่มีรายชื่อ กด “เพิ่มพนักงาน” เพื่อเริ่มต้น</p>
+    <div class="foot">
+      <div class="left">
+        <button class="btn primary" id="add" type="button">+ เพิ่มพนักงาน</button>
+        <button class="btn" id="copy" type="button">คัดลอกรายงาน</button>
+        <button class="btn" id="export" type="button">ส่งออกข้อมูล</button>
+      </div>
+      <p class="hint">รายชื่อตัวอย่าง แก้ไขหรือลบได้ สถานภาพการลาดึงจากหน้า “บันทึกการลา” อัตโนมัติ ข้อมูลถูกจำไว้ในเบราว์เซอร์นี้</p>
+    </div>
+    <textarea class="copyout" id="copyout" aria-label="ข้อความรายงาน" readonly hidden></textarea>
+  </section>
+  </div>
+
+  <div class="pg" id="pgLeave" hidden>
+    <header class="head">
+      <h1 class="title" style="margin:0;cursor:default">บันทึกการลา</h1>
+      <p class="hint">ใช้รายชื่อชุดเดียวกับหน้ารายงานสถานภาพ เลือกวันลาล่วงหน้าได้ ระบบจะแสดงเป็นปฏิบัติงานจนถึงวันลา เปลี่ยนเป็นสถานะลาเองเมื่อถึงวัน และกลับเป็นปฏิบัติงานหลังวันลาสุดท้าย</p>
+    </header>
+    <section class="panel">
+      <h2 class="sh">เพิ่มการลา</h2>
+      <div class="lvform">
+        <label class="dl" for="lvPerson"><span>ชื่อพนักงาน</span><select id="lvPerson"></select></label>
+        <label class="dl" for="lvType"><span>ประเภท</span><select id="lvType"><option value="sick">ลาป่วย</option><option value="personal">ลากิจ</option><option value="official">ราชการ</option></select></label>
+        <label class="dl" for="lvFrom"><span>ตั้งแต่วันที่</span><input type="date" id="lvFrom"></label>
+        <label class="dl" for="lvTo"><span>วันสุดท้าย</span><input type="date" id="lvTo"></label>
+        <span class="dsum" id="lvSum"></span>
+        <label class="dl note" for="lvNote"><span>หมายเหตุ (ไม่บังคับ)</span><textarea id="lvNote" rows="2"></textarea></label>
+        <button class="btn primary" id="lvAdd" type="button">บันทึกการลา</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2 class="sh">สถิติการลา <select id="lvYear" class="btn" aria-label="เลือกปี"></select> <button type="button" class="btn" id="lvExport">ส่งออกข้อมูล (Excel)</button></h2>
+      <div class="tbl-wrap"><table class="stt"><thead><tr><th>ที่</th><th class="l">ชื่อ-สกุล</th><th>ลาป่วย</th><th>ลากิจ</th><th>ราชการ</th><th>รวม (วัน)</th><th>ครั้ง</th></tr></thead><tbody id="lvStats"></tbody><tfoot id="lvTot"></tfoot></table></div>
+    </section>
+    <section class="panel">
+      <h2 class="sh">รายการลาทั้งหมดของปีนี้</h2>
+      <ul class="lvl" id="lvList"></ul>
+    </section>
+  </div>
+</main>
+
+<div class="exp" id="exp" role="dialog" aria-modal="true" aria-label="ภาพตัวอย่างสำหรับส่งออก" hidden>
+  <div class="exp-bar">
+    <p>ภาพตัวอย่างพร้อมใช้ กด “บันทึกเป็น JPG” เพื่อเก็บภาพไว้ส่งต่อ</p>
+    <div class="acts">
+      <button class="btn primary" id="expSave" type="button">บันทึกเป็น JPG</button>
+      <button class="btn" id="expClose" type="button">ปิด</button>
+    </div>
+  </div>
+  <div class="exp-scroll"><div class="igwrap" id="igwrap"></div></div>
+</div>
+
+<div class="resview" id="resview" role="dialog" aria-modal="true" aria-label="ภาพที่สร้างแล้ว" hidden>
+  <p>กด “ดาวน์โหลด JPG” หรือกดค้างที่รูปเพื่อบันทึก (สำเนาจะถูกเก็บใน Google Drive ด้วย)</p>
+  <div class="rv"><img id="resimg" alt="รายงานสถานภาพประจำวัน"></div>
+  <div class="acts" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+    <a class="btn primary" id="resDl" download="report.jpg">ดาวน์โหลด JPG</a>
+    <a class="btn" id="resLink" target="_blank" rel="noopener" hidden>เปิดใน Google Drive</a>
+    <button class="btn" id="resClose" type="button">ปิด</button>
+  </div>
+</div>
+
+<div class="loading" id="loading"><div id="loadMsg">กำลังโหลด…</div></div>
+<div class="sync" id="sync" role="status"></div>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastBtn" hidden>เลิกทำ</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+(function(){
+  var KEY = "daily-status-report-ui-v1"; /* local UI prefs only; real data lives in Google Sheet */
+  var DAYS = ["อาทิตย์","จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์"];
+  var MONTHS = ["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+  var ICON = {
+    work:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="M6.5 12.5l3.7 3.7 7.3-7.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sick:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="M8 8l8 8M16 8l-8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    personal:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="M7 8.5h10v8.5H7zM9.5 8.5V7a2.5 2.5 0 0 1 5 0v1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+    official:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="M12 5.5l6 3v1.5H6V8.5zM8 11.5v5M12 11.5v5M16 11.5v5M6 18h12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  var ST = {
+    work:{label:"ปฏิบัติงาน",sub:"ทำงานปกติ"},
+    sick:{label:"ลาป่วย",sub:""},
+    personal:{label:"ลากิจ",sub:""},
+    official:{label:"ราชการ",sub:""}
+  };
+  var ORDER = ["work","sick","personal","official"];
+
+  function pad(n){return n<10?"0"+n:""+n}
+  function ymd(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+  function uid(){return "r"+Math.random().toString(36).slice(2,9)}
+  function parseYmd(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
+  function addDays(s,n){var d=parseYmd(s);d.setDate(d.getDate()+n);return ymd(d)}
+  function diffDays(a,b){return Math.round((parseYmd(b)-parseYmd(a))/86400000)+1}
+  function isRange(r){return r.status!=="work"}
+  function ensureRange(r){
+    if(!r.from) r.from=state.date||ymd(new Date());
+    if(!r.to) r.to=addDays(r.from,(r.days||1)-1);
+    if(r.to<r.from) r.to=r.from;
+  }
+
+  var DEFTITLE="รายงานสถานภาพการปฏิบัติงานประจำวัน";
+  var state={title:DEFTITLE,date:ymd(new Date()),followToday:true,tab:"report",rows:[],leaves:[],rev:0,loaded:false};
+  try{
+    var ui=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(ui){ if(ui.date) state.date=ui.date; if(ui.followToday!==undefined) state.followToday=ui.followToday; if(ui.tab) state.tab=ui.tab; }
+  }catch(e){}
+  if(state.followToday) state.date=ymd(new Date());
+  function leaveOn(pid,d){ return state.leaves.find(function(l){return l.pid===pid&&l.from<=d&&d<=l.to}); }
+  function overlaps(pid,f,t,ex){ return state.leaves.some(function(l){return l.pid===pid&&l.id!==ex&&!(t<l.from||f>l.to)}); }
+  function stOf(r){ var l=leaveOn(r.id,state.date); return l?l.type:"work"; }
+  function vw(r){
+    var l=leaveOn(r.id,state.date), o={id:r.id,name:r.name,pos:r.pos,photo:r.photo,status:"work",days:1};
+    if(l){ o.status=l.type; o.from=l.from; o.to=l.to; o.days=diffDays(l.from,l.to); o.note=l.note; }
+    return o;
+  }
+  function snap(){ state.leaves.forEach(function(l){ var r=state.rows.find(function(x){return x.id===l.pid}); if(r){ l.pname=r.name; l.ppos=r.pos; } }); }
+  function saveUi(){ try{ localStorage.setItem(KEY, JSON.stringify({date:state.date,followToday:state.followToday,tab:state.tab})); }catch(e){} }
+  var saveTimer=null, syncing=false, pendingSave=false;
+  function setSync(msg,err){ var el=document.getElementById("sync"); if(!el) return; el.textContent=msg||""; el.style.color=err?"var(--sick)":""; }
+  function payload(){
+    return {
+      title:state.title,
+      rows:state.rows.map(function(r){ return {id:r.id,name:r.name||"",pos:r.pos||"",photoId:r.photoId||""}; }),
+      leaves:state.leaves.map(function(l){ return {id:l.id,pid:l.pid,type:l.type,from:l.from,to:l.to,note:l.note||"",pname:l.pname||"",ppos:l.ppos||""}; })
+    };
+  }
+  function flush(){
+    if(syncing){ pendingSave=true; return; }
+    syncing=true; setSync("กำลังบันทึก…");
+    google.script.run.withSuccessHandler(function(res){
+      syncing=false;
+      if(res && res.conflict){ toast("มีผู้อื่นแก้ไขข้อมูลพร้อมกัน กำลังโหลดข้อมูลล่าสุด",false); boot(); return; }
+      state.rev=res.rev; setSync("บันทึกใน Google Sheet แล้ว");
+      if(pendingSave){ pendingSave=false; flush(); }
+    }).withFailureHandler(function(){
+      syncing=false; setSync("บันทึกไม่สำเร็จ จะลองใหม่…",true); setTimeout(flush,5000);
+    }).saveState(payload(), state.rev);
+  }
+  function save(){ snap(); saveUi(); if(!state.loaded) return true; setSync("รอบันทึก…"); clearTimeout(saveTimer); saveTimer=setTimeout(flush,900); return true; }
+
+  var $ = function(id){return document.getElementById(id)};
+  var listEl=$("list"), emptyEl=$("empty"), sumEl=$("summary");
+
+  function thaiDate(s){
+    var p = (s||"").split("-");
+    if(p.length!==3) return "";
+    var d = new Date(+p[0], +p[1]-1, +p[2]);
+    if(isNaN(d)) return "";
+    return "วัน"+DAYS[d.getDay()]+"ที่ "+d.getDate()+" "+MONTHS[d.getMonth()]+" "+(d.getFullYear()+543);
+  }
+  function renderDate(){
+    $("dateText").textContent = thaiDate(state.date) || "เลือกวันที่";
+    $("date").value = state.date || "";
+  }
+  function initial(name){
+    var n = (name||"").replace(/^\s*(นางสาว|น\.ส\.|นาง|นาย|คุณ)\s*/,"");
+    var m = n.match(/[ก-ฮA-Za-z]/);
+    return m ? m[0].toUpperCase() : "+";
+  }
+  function renderSummary(){
+    var c = {work:0,sick:0,personal:0,official:0};
+    state.rows.forEach(function(r){ c[stOf(r)]++; });
+    noteAuto();
+    sumEl.innerHTML = ORDER.map(function(k){
+      return '<span class="chip" data-s="'+k+'"><b>'+c[k]+'</b>'+ST[k].label+'</span>';
+    }).join("");
+  }
+  function applyStatus(li, r){
+    var lv=leaveOn(r.id,state.date), k=lv?lv.type:"work", pill=li.querySelector(".pill");
+    pill.setAttribute("data-s",k); pill.querySelector(".ico").innerHTML=ICON[k];
+    var sub=pill.querySelector(".sub"); sub.textContent=ST[k].sub; sub.hidden=!ST[k].sub;
+    li.querySelector("select").value=k;
+    var box=li.querySelector(".daysbox"), dy=box.querySelector("input");
+    box.hidden=!lv; dy.readOnly=true;
+    li.querySelector(".detail").hidden=!lv;
+    if(!lv) return;
+    var off=k==="official", n=diffDays(lv.from,lv.to);
+    dy.value=n;
+    li.querySelector(".lab-from").textContent=off?"ไปราชการตั้งแต่วันที่":"ลาตั้งแต่วันที่";
+    li.querySelector(".lab-to").textContent=off?"ถึงวันที่":"ลาวันสุดท้าย";
+    li.querySelector(".lab-note").textContent=off?"รายละเอียดราชการ (เรื่อง สถานที่ ผู้ติดต่อ ฯลฯ)":"หมายเหตุ";
+    li.querySelector(".dfrom").value=lv.from;
+    var dt=li.querySelector(".dto"); dt.value=lv.to; dt.min=lv.from;
+    li.querySelector("textarea").value=lv.note||"";
+    li.querySelector(".dsum").textContent="รวม "+n+" วัน · วันที่ "+diffDays(lv.from,state.date)+" ของการลา";
+  }
+  function setStatus(r,k){
+    var d=state.date, lv=leaveOn(r.id,d), before=JSON.stringify(state.leaves);
+    if(k==="work"){
+      if(!lv) return;
+      if(lv.from===lv.to) state.leaves.splice(state.leaves.indexOf(lv),1);
+      else if(d===lv.from) lv.from=addDays(d,1);
+      else if(d===lv.to) lv.to=addDays(d,-1);
+      else { state.leaves.push({id:uid(),pid:lv.pid,type:lv.type,from:addDays(d,1),to:lv.to,note:lv.note}); lv.to=addDays(d,-1); }
+      undo=function(){ state.leaves=JSON.parse(before); renderList(); };
+      toast("ตัดวันนี้ออกจากบันทึกการลาแล้ว",true);
+    }else if(lv){ lv.type=k; }
+    else state.leaves.push({id:uid(),pid:r.id,type:k,from:d,to:d,note:""});
+  }
+  function noteAuto(){
+    var D=state.date, el=$("autoNote");
+    function nm(l){ var r=state.rows.find(function(x){return x.id===l.pid}); return (r?r.name:l.pname)||"-"; }
+    var a=state.leaves.filter(function(l){return l.from===D}).map(nm), b=state.leaves.filter(function(l){return addDays(l.to,1)===D}).map(nm), t=[];
+    if(a.length) t.push("ถึงวันลาแล้ว (เปลี่ยนเป็นสถานะลาอัตโนมัติ): "+a.join(", "));
+    if(b.length) t.push("ครบวันลาแล้ว กลับมาปฏิบัติงาน: "+b.join(", "));
+    el.textContent=t.join(" | "); el.hidden=!t.length;
+  }
+  function renumber(){
+    Array.prototype.forEach.call(listEl.children, function(li,i){ li.querySelector(".no").textContent = (i+1)+"."; });
+    emptyEl.hidden = state.rows.length>0;
+  }
+  var CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.2"/></svg>';
+  var XIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function paintAvatar(li,r){
+    var av=li.querySelector(".avatar"), x=li.querySelector(".avx");
+    av.textContent="";
+    if(r.photo){
+      var im=document.createElement("img"); im.alt=""; im.src=r.photo; av.appendChild(im);
+      x.hidden=false; av.setAttribute("aria-label","เปลี่ยนรูปภาพ");
+    }else{
+      av.textContent=initial(r.name); x.hidden=true; av.setAttribute("aria-label","เพิ่มรูปภาพ");
+    }
+  }
+  function readPhoto(file, done){
+    if(!file) return;
+    if(file.type && !/^image\//.test(file.type)){ toast("กรุณาเลือกไฟล์รูปภาพ (.jpg)",false); return; }
+    var fr=new FileReader();
+    fr.onerror=function(){ toast("อ่านไฟล์รูปไม่ได้ ลองไฟล์อื่น",false); };
+    fr.onload=function(){
+      var img=new Image();
+      img.onerror=function(){ toast("อ่านไฟล์รูปไม่ได้ ลองไฟล์ .jpg อื่น",false); };
+      img.onload=function(){
+        var S=240, c=document.createElement("canvas"); c.width=S; c.height=S;
+        var ctx=c.getContext("2d"), m=Math.min(img.width,img.height);
+        var sx=(img.width-m)/2, sy=(img.height-m)*0.3; /* crop to a square, leaning toward the top so faces stay in frame */
+        ctx.fillStyle="#fff"; ctx.fillRect(0,0,S,S);
+        ctx.drawImage(img,sx,sy,m,m,0,0,S,S);
+        done(c.toDataURL("image/jpeg",0.85));
+      };
+      img.src=fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  function rowEl(r){
+    var li = document.createElement("li");
+    li.className = "row";
+    li.innerHTML =
+      '<span class="no"></span>'+
+      '<span class="avwrap">'+
+        '<button type="button" class="avatar" title="คลิกเพื่อใส่รูปภาพ (.jpg)"></button>'+
+        '<span class="cam">'+CAM+'</span>'+
+        '<button type="button" class="avx" aria-label="ลบรูปภาพ" title="ลบรูปภาพ" hidden>'+XIC+'</button>'+
+        '<input type="file" class="pf" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg" hidden>'+
+      '</span>'+
+      '<input class="field nm" type="text" placeholder="ชื่อ-สกุล" id="nm-'+r.id+'" aria-label="ชื่อ-สกุล">'+
+      '<input class="field ps" type="text" placeholder="ตำแหน่ง" id="ps-'+r.id+'" aria-label="ตำแหน่ง">'+
+      '<div class="pillwrap st">'+
+        '<label class="pill" for="st-'+r.id+'"><span class="ico"></span>'+
+          '<select id="st-'+r.id+'" aria-label="สถานภาพ">'+
+            ORDER.map(function(k){return '<option value="'+k+'">'+ST[k].label+'</option>'}).join("")+
+          '</select><span class="sub"></span></label>'+
+        '<span class="daysbox">/ <input type="number" min="1" max="365" inputmode="numeric" id="dy-'+r.id+'" aria-label="จำนวนวันลา"> วัน</span>'+
+      '</div>'+
+      '<button class="del" type="button" aria-label="ลบแถวนี้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>'+
+      '<div class="detail" hidden>'+
+        '<label class="dl" for="df-'+r.id+'"><span class="lab-from">ลาตั้งแต่วันที่</span><input type="date" class="dfrom" id="df-'+r.id+'"></label>'+
+        '<label class="dl" for="dt-'+r.id+'"><span class="lab-to">ลาวันสุดท้าย</span><input type="date" class="dto" id="dt-'+r.id+'"></label>'+
+        '<span class="dsum"></span>'+
+        '<label class="dl note" for="nt-'+r.id+'"><span class="lab-note">หมายเหตุ</span><textarea id="nt-'+r.id+'" rows="3" placeholder="เช่น ประชุมที่หน่วยงาน... โทรติดต่อ..."></textarea></label>'+
+      '</div>';
+    var nm=li.querySelector(".nm"), ps=li.querySelector(".ps"), sel=li.querySelector("select"), dy=li.querySelector(".daysbox input"), av=li.querySelector(".avatar");
+    var pf=li.querySelector(".pf"), avx=li.querySelector(".avx");
+    var dfrom=li.querySelector(".dfrom"), dto=li.querySelector(".dto"), nt=li.querySelector("textarea");
+    nm.value=r.name; ps.value=r.pos; paintAvatar(li,r);
+    av.addEventListener("click",function(){ pf.click(); });
+    pf.addEventListener("change",function(){
+      var f=pf.files&&pf.files[0]; pf.value="";
+      readPhoto(f,function(url){
+        var prev=r.photo; r.photo=url; paintAvatar(li,r); setSync("กำลังอัปโหลดรูป…");
+        google.script.run.withSuccessHandler(function(id){ r.photoId=id; save(); toast("ใส่รูปภาพแล้ว (เก็บใน Google Drive)",false); })
+          .withFailureHandler(function(e){ var m=(e&&e.message)?e.message:String(e); r.photo=prev; paintAvatar(li,r); setSync("อัปโหลดรูปไม่สำเร็จ: "+m,true); toast("อัปโหลดรูปไม่สำเร็จ: "+m,false); })
+          .uploadPhoto(r.id,url,r.photoId||"");
+      });
+    });
+    avx.addEventListener("click",function(){
+      if(r.photoId) google.script.run.deletePhoto(r.photoId);
+      delete r.photo; delete r.photoId; paintAvatar(li,r); save(); toast("ลบรูปภาพแล้ว",false);
+    });
+    applyStatus(li,r);
+    function setRange(f,t){
+      var l=leaveOn(r.id,state.date); if(!l||!f||!t) return;
+      if(t<f) t=f;
+      if(overlaps(r.id,f,t,l.id)){ toast("ช่วงวันที่ซ้ำกับการลาอื่นของคนนี้",false); applyStatus(li,r); return; }
+      l.from=f; l.to=t; applyStatus(li,r); renderSummary(); save();
+    }
+    dfrom.addEventListener("input",function(){ var l=leaveOn(r.id,state.date); if(l) setRange(dfrom.value,l.to); });
+    dto.addEventListener("input",function(){ var l=leaveOn(r.id,state.date); if(l) setRange(l.from,dto.value); });
+    nt.addEventListener("input",function(){ var l=leaveOn(r.id,state.date); if(l){ l.note=nt.value; save(); } });
+    nm.addEventListener("input",function(){ r.name=nm.value; if(!r.photo) paintAvatar(li,r); save(); });
+    ps.addEventListener("input",function(){ r.pos=ps.value; save(); });
+    sel.addEventListener("change",function(){ setStatus(r,sel.value); applyStatus(li,r); renderSummary(); save(); });
+    li.querySelector(".del").addEventListener("click",function(){ removeRow(r.id); });
+    return li;
+  }
+  function renderList(){
+    listEl.innerHTML="";
+    state.rows.forEach(function(r){ listEl.appendChild(rowEl(r)); });
+    renumber(); renderSummary();
+  }
+
+  var undo=null, toastTimer=null;
+  function toast(msg, withUndo){
+    $("toastText").textContent=msg;
+    $("toastBtn").hidden=!withUndo;
+    $("toast").hidden=false;
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){ $("toast").hidden=true; undo=null; }, withUndo?7000:(String(msg).length>40?7000:2200));
+  }
+  function removeRow(id){
+    var i = state.rows.findIndex(function(r){return r.id===id});
+    if(i<0) return;
+    var rw=state.rows[i]; undo=function(){ state.rows.splice(i,0,rw); renderList(); };
+    state.rows.splice(i,1);
+    renderList(); save();
+    toast("ลบรายชื่อแล้ว (ประวัติการลายังเก็บไว้ในสถิติ)", true);
+  }
+  $("toastBtn").addEventListener("click",function(){
+    if(!undo) return;
+    undo(); undo=null; save(); $("toast").hidden=true;
+    if(!$("pgLeave").hidden) renderLeave();
+  });
+
+  $("add").addEventListener("click",function(){
+    var r={id:uid(),name:"",pos:"",status:"work",days:1};
+    state.rows.push(r);
+    var li=rowEl(r); listEl.appendChild(li);
+    renumber(); renderSummary(); save();
+    li.querySelector(".nm").focus();
+    li.scrollIntoView({block:"nearest"});
+  });
+  $("title").value = state.title;
+  $("title").addEventListener("input",function(){ state.title=$("title").value; save(); });
+  $("date").addEventListener("input",function(){ if($("date").value){ state.date=$("date").value; state.followToday=false; renderDate(); renderList(); saveUi(); } });
+  $("today").addEventListener("click",function(){ state.date=ymd(new Date()); state.followToday=true; renderDate(); renderList(); saveUi(); });
+
+  function reportText(){
+    var lines=[state.title, thaiDate(state.date), ""];
+    state.rows.forEach(function(r,i){
+      r=vw(r); var s=ST[r.status].label;
+      if(r.status==="work") s+=" "+ST.work.sub; else s+=" "+r.days+" วัน";
+      lines.push((i+1)+". "+(r.name||"-")+(r.pos?" ("+r.pos+")":"")+" : "+s);
+      if(isRange(r) && r.from){
+        lines.push("    ตั้งแต่ "+thaiDate(r.from).replace(/^วัน\S+ที่ /,"")+" ถึง "+thaiDate(r.to).replace(/^วัน\S+ที่ /,""));
+        if(r.note) lines.push("    รายละเอียด: "+r.note.replace(/\n/g,"\n      "));
+      }
+    });
+    return lines.join("\n");
+  }
+  $("copy").addEventListener("click",function(){
+    var text=reportText(), out=$("copyout");
+    function fallback(){ out.value=text; out.hidden=false; out.focus(); out.select(); toast("เลือกข้อความแล้ว กดคัดลอกได้เลย",false); }
+    try{
+      navigator.clipboard.writeText(text).then(function(){ out.hidden=true; toast("คัดลอกรายงานแล้ว",false); }, fallback);
+    }catch(e){ fallback(); }
+  });
+
+  /* ---------- export preview ---------- */
+  var MONSHORT = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+  var IGCOLOR = {work:"#1d9447",sick:"#d13a33",personal:"#ec8d11",official:"#2f64d4"};
+  function esc(s){
+    return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function shortDate(s){ var d=parseYmd(s); return d.getDate()+" "+MONSHORT[d.getMonth()]+" "+(d.getFullYear()+543); }
+  function avatarSvg(name){
+    var female = /^\s*(นางสาว|นาง|น\.ส\.)/.test(name||"");
+    var back = female ? '<path d="M20 29c-2-13 4-20 12-20s14 7 12 20v9c0 2-4 3-5 1V31H25v8c-1 2-5 1-5-1z" fill="#7a4a2b"/>' : '';
+    var front = female
+      ? '<path d="M21.5 25c3-8 18-8 21 0-6-3-15-3-21 0z" fill="#7a4a2b"/>'
+      : '<path d="M21 26c-1-10 5-15 11-15s12 5 11 15c-3-4-7-6-11-6s-8 2-11 6z" fill="#2b2b33"/>';
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#bfe3f7" stroke="#fff" stroke-width="2"/>'+
+      '<path d="M9 54c3-9 12-13 23-13s20 4 23 13a31 31 0 0 1-46 0z" fill="#26394f"/>'+
+      back+
+      '<rect x="27" y="35" width="10" height="9" rx="3" fill="#eebd96"/>'+
+      '<path d="M27 42l5 8 5-8z" fill="#fff"/>'+
+      '<ellipse cx="32" cy="28" rx="10" ry="11" fill="#f6cba7"/>'+
+      front+
+      '<circle cx="28" cy="29" r="1.3" fill="#26394f"/><circle cx="36" cy="29" r="1.3" fill="#26394f"/>'+
+      '<path d="M29 34q3 2.5 6 0" fill="none" stroke="#b5543f" stroke-width="1.3" stroke-linecap="round"/></svg>';
+  }
+  function infographicHtml(){
+    var c={work:0,sick:0,personal:0,official:0};
+    var rows = state.rows.map(function(r,i){
+      r=vw(r); c[r.status]++;
+      var sub = r.status==="work" ? ST.work.sub : "/ "+r.days+" วัน";
+      var meta = "";
+      if(isRange(r) && r.from){
+        var verb = r.status==="official" ? "ไปราชการ" : "ลา";
+        var when = r.from===r.to ? "วันที่ "+shortDate(r.from) : "ตั้งแต่ "+shortDate(r.from)+" ถึง "+shortDate(r.to);
+        meta = '<div class="ig-meta"><span>'+verb+when+" ("+r.days+" วัน)</span>";
+        if(r.note && r.note.trim()) meta += '<span class="ig-note">รายละเอียด: '+esc(r.note.trim())+'</span>';
+        meta += '</div>';
+      }
+      return '<div class="ig-row'+(meta?" has-meta":"")+'">'+
+        '<div class="ig-name"><span class="ig-no">'+(i+1)+'.</span><span>'+esc(r.name||"-")+'</span></div>'+
+        '<div class="ig-av">'+(r.photo?'<img alt="" src="'+esc(r.photo)+'">':avatarSvg(r.name))+'</div>'+
+        '<div class="ig-pos">'+esc(r.pos)+'</div>'+
+        '<div class="ig-st"><div class="ig-pill ig-s-'+r.status+'">'+ICON[r.status].replace(/currentColor/g,IGCOLOR[r.status])+
+          '<span>'+ST[r.status].label+'</span><span class="ig-sub">'+esc(sub)+'</span></div></div>'+
+        meta+'</div>';
+    }).join("");
+    var dateHtml="";
+    if(state.date){
+      var d=parseYmd(state.date);
+      if(!isNaN(d)) dateHtml='<div class="ig-date">วัน'+DAYS[d.getDay()]+'ที่ <b>'+d.getDate()+'</b> '+MONTHS[d.getMonth()]+' <b>'+(d.getFullYear()+543)+'</b></div>';
+    }
+    return (
+      '<div class="ig">'+
+        '<h2 class="ig-title">'+esc(state.title)+'</h2>'+dateHtml+
+        '<div class="ig-panel">'+
+          '<div class="ig-head"><span>ชื่อ-สกุล</span><span></span><span>ตำแหน่ง</span><span>สถานภาพ</span></div>'+
+          (rows || '<div class="ig-empty">ยังไม่มีรายชื่อ</div>')+
+        '</div>'+
+        '<div class="ig-sum"><span>ทั้งหมด<b>'+state.rows.length+'</b></span>'+
+          ORDER.map(function(k){return '<span>'+ST[k].label+'<b>'+c[k]+'</b></span>'}).join("")+'</div>'+
+      '</div>');
+  }
+  function buildInfographic(){ $("igwrap").innerHTML = infographicHtml(); }
+
+  /* ---------- save as JPG ---------- */
+  var saving=false;
+  function waitFonts(){
+    var ps=[];
+    try{
+      if(document.fonts && document.fonts.load){
+        ps.push(document.fonts.load('700 24px Prompt','ก'),document.fonts.load('600 24px Prompt','ก'),
+                document.fonts.load('400 20px Sarabun','ก'),document.fonts.load('500 20px Sarabun','ก'));
+      }
+      if(document.fonts && document.fonts.ready) ps.push(document.fonts.ready);
+    }catch(e){}
+    return Promise.all(ps.map(function(p){ return Promise.resolve(p).catch(function(){}); }))
+      .then(function(){ return new Promise(function(r){ setTimeout(r,150); }); });
+  }
+  function fileName(){ return "daily-status-report-"+(state.date||ymd(new Date()))+".jpg"; }
+  function saveJpg(){
+    if(saving) return;
+    if(typeof html2canvas!=="function"){ toast("โหลดตัวสร้างภาพไม่สำเร็จ ลองเปิดหน้านี้ใหม่",false); return; }
+    saving=true;
+    var btn=$("expSave"), label=btn.textContent;
+    btn.disabled=true; btn.textContent="กำลังสร้างภาพ...";
+    /* render a fixed 1080px-wide copy so the picture looks the same on every screen */
+    var stage=document.createElement("div");
+    stage.className="igwrap stage"; stage.setAttribute("aria-hidden","true");
+    stage.innerHTML=infographicHtml();
+    document.body.appendChild(stage);
+    var blob=null;
+    waitFonts().then(function(){
+      var h=stage.offsetHeight||1200;
+      var scale=Math.max(1,Math.min(2,Math.sqrt(14000000/(1080*h))));
+      return html2canvas(stage,{
+        scale:scale,backgroundColor:"#d9ebf9",useCORS:true,logging:false,windowWidth:1080,
+        onclone:function(doc){
+          var st=doc.querySelector(".igwrap.stage");
+          if(st){ st.style.position="absolute"; st.style.left="0"; st.style.top="0"; var ig=st.querySelector(".ig"); if(ig) ig.style.fontSize="22px"; }
+        }
+      });
+    }).then(function(canvas){
+      return new Promise(function(res,rej){ canvas.toBlob(function(b){ b?res(b):rej(new Error("blob")); },"image/jpeg",0.92); });
+    }).then(function(b){
+      blob=b;
+      return new Promise(function(res,rej){ var fr=new FileReader(); fr.onload=function(){ res(fr.result); }; fr.onerror=rej; fr.readAsDataURL(b); });
+    }).then(function(dataUrl){
+      showResult(dataUrl,blob);
+      google.script.run.withSuccessHandler(function(f){ var a=$("resLink"); a.href=f.url; a.hidden=false; toast("เก็บสำเนาใน Google Drive แล้ว",false); })
+        .withFailureHandler(function(e){ toast("บันทึกสำเนาลง Drive ไม่สำเร็จ: "+((e&&e.message)?e.message:e),false); })
+        .saveExport(dataUrl,fileName());
+    }).catch(function(){
+      toast("สร้างภาพไม่สำเร็จ ลองอีกครั้ง",false);
+    }).then(function(){
+      if(stage.parentNode) stage.parentNode.removeChild(stage);
+      btn.disabled=false; btn.textContent=label; saving=false;
+    });
+  }
+  var dlUrl=null;
+  function showResult(dataUrl,blob){
+    if(dlUrl) URL.revokeObjectURL(dlUrl);
+    dlUrl=URL.createObjectURL(blob);
+    $("resimg").src=dataUrl;
+    var d=$("resDl"); d.href=dlUrl; d.download=fileName();
+    $("resLink").hidden=true; $("resview").hidden=false; $("resClose").focus();
+  }
+  $("expSave").addEventListener("click",saveJpg);
+  $("resClose").addEventListener("click",function(){ $("resview").hidden=true; $("expSave").focus(); });
+  var lastFocus=null;
+  function openExport(){
+    buildInfographic();
+    lastFocus=document.activeElement;
+    $("exp").hidden=false;
+    $("exp").querySelector(".exp-scroll").scrollTop=0;
+    $("expClose").focus();
+  }
+  function closeExport(){
+    $("exp").hidden=true;
+    if(lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  $("export").addEventListener("click",openExport);
+  $("expClose").addEventListener("click",closeExport);
+  document.addEventListener("keydown",function(e){
+    if(e.key!=="Escape") return;
+    if(!$("resview").hidden){ $("resview").hidden=true; return; }
+    if(!$("exp").hidden) closeExport();
+  });
+
+  /* ---------- leave log ---------- */
+  var TYPES=["sick","personal","official"], lvYear=new Date().getFullYear(); var lvExportRows=[];
+  var TRASH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
+  function info(pid,l){
+    var r=state.rows.find(function(x){return x.id===pid});
+    return r?{n:r.name,p:r.pos,gone:false}:{n:l&&l.pname,p:l&&l.ppos,gone:true};
+  }
+  function lvSum(){ var f=$("lvFrom").value,t=$("lvTo").value; $("lvSum").textContent=(f&&t&&t>=f)?"รวม "+diffDays(f,t)+" วัน":""; }
+  function renderLeave(){
+    var sel=$("lvPerson"), cur=sel.value;
+    sel.innerHTML=state.rows.map(function(r){ return '<option value="'+esc(r.id)+'">'+esc(r.name||"(ยังไม่ใส่ชื่อ)")+'</option>'; }).join("");
+    if(cur) sel.value=cur;
+    if(!sel.value && sel.options.length) sel.selectedIndex=0;
+    var ys={}; ys[new Date().getFullYear()]=1; ys[lvYear]=1;
+    state.leaves.forEach(function(l){ ys[+l.from.slice(0,4)]=1; ys[+l.to.slice(0,4)]=1; });
+    $("lvYear").innerHTML=Object.keys(ys).sort(function(a,b){return b-a}).map(function(y){ return '<option value="'+y+'"'+(+y===lvYear?" selected":"")+'>พ.ศ. '+(+y+543)+'</option>'; }).join("");
+    var y0=lvYear+"-01-01", y1=lvYear+"-12-31", per={}, order=[];
+    function slot(pid,l){
+      if(!per[pid]){ var i=info(pid,l); per[pid]={n:i.n,p:i.p,gone:i.gone,sick:0,personal:0,official:0,times:0}; order.push(pid); }
+      return per[pid];
+    }
+    state.rows.forEach(function(r){ slot(r.id); });
+    var inYear=state.leaves.filter(function(l){ return l.to>=y0&&l.from<=y1; });
+    inYear.forEach(function(l){ var s=slot(l.pid,l); s[l.type]+=diffDays(l.from<y0?y0:l.from,l.to>y1?y1:l.to); s.times++; });
+    var tot={sick:0,personal:0,official:0,times:0};
+    lvExportRows=order.map(function(pid){ return per[pid]; });
+    $("lvStats").innerHTML=order.map(function(pid,i){
+      var s=per[pid]; TYPES.forEach(function(k){ tot[k]+=s[k]; }); tot.times+=s.times;
+      return '<tr><td>'+(i+1)+'</td><td class="l">'+esc(s.n||"-")+(s.gone?" (ไม่อยู่ในรายชื่อแล้ว)":"")+'<small>'+esc(s.p||"")+'</small></td><td>'+s.sick+'</td><td>'+s.personal+'</td><td>'+s.official+'</td><td><b>'+(s.sick+s.personal+s.official)+'</b></td><td>'+s.times+'</td></tr>';
+    }).join("")||'<tr><td colspan="7">ยังไม่มีรายชื่อ</td></tr>';
+    $("lvTot").innerHTML='<tr><td></td><td class="l">รวมทั้งหมด</td><td>'+tot.sick+'</td><td>'+tot.personal+'</td><td>'+tot.official+'</td><td>'+(tot.sick+tot.personal+tot.official)+'</td><td>'+tot.times+'</td></tr>';
+    var T=ymd(new Date());
+    $("lvList").innerHTML=inYear.slice().sort(function(a,b){ return a.from<b.from?1:-1; }).map(function(l){
+      var i=info(l.pid,l), cls, st;
+      if(T<l.from){ cls="up"; st="ล่วงหน้า · แสดงเป็นปฏิบัติงานจนถึง "+shortDate(addDays(l.from,-1))+" แล้วเปลี่ยนเป็น"+ST[l.type].label+"อัตโนมัติ"; }
+      else if(T<=l.to){ cls="now"; st="กำลัง"+ST[l.type].label+" · กลับปฏิบัติงาน "+shortDate(addDays(l.to,1)); }
+      else { cls="done"; st="ครบแล้ว · กลับเป็นปฏิบัติงานแล้ว เก็บไว้ในสถิติ"; }
+      return '<li class="lv"><span class="tag" data-s="'+l.type+'">'+ST[l.type].label+'</span><div><b>'+esc(i.n||"-")+'</b> <span>'+shortDate(l.from)+(l.to!==l.from?" – "+shortDate(l.to):"")+" ("+diffDays(l.from,l.to)+' วัน)</span><div class="lvs '+cls+'">'+st+'</div>'+(l.note?'<div class="lvn">'+esc(l.note)+'</div>':"")+'</div><button class="del" type="button" data-id="'+esc(l.id)+'" aria-label="ลบรายการลา">'+TRASH+'</button></li>';
+    }).join("")||'<li class="empty">ยังไม่มีบันทึกการลาในปีนี้</li>';
+    lvSum();
+  }
+  function showTab(t){
+    state.tab=t;
+    $("pgReport").hidden=t!=="report"; $("pgLeave").hidden=t!=="leave";
+    $("tabReport").setAttribute("aria-selected",t==="report"); $("tabLeave").setAttribute("aria-selected",t==="leave");
+    if(t==="leave") renderLeave(); else renderList();
+    saveUi();
+  }
+  $("tabReport").addEventListener("click",function(){ showTab("report"); });
+  $("tabLeave").addEventListener("click",function(){ showTab("leave"); });
+
+  /* ---------- export leave statistics to Excel ---------- */
+  var xlBusy=false;
+  function exportLeaveXlsx(){
+    if(xlBusy) return;
+    if(typeof ExcelJS==="undefined"){ toast("โหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ ลองเปิดหน้านี้ใหม่",false); return; }
+    if(!lvExportRows.length){ toast("ยังไม่มีรายชื่อให้ส่งออก",false); return; }
+    xlBusy=true;
+    var btn=$("lvExport"), label=btn.textContent; btn.disabled=true; btn.textContent="กำลังสร้างไฟล์...";
+    try{
+      var FONT="Tahoma", thin={style:"thin",color:{argb:"FF9AA5B1"}};
+      var border={top:thin,left:thin,bottom:thin,right:thin};
+      var wb=new ExcelJS.Workbook(), ws=wb.addWorksheet("สถิติการลา",{views:[{showGridLines:false}],pageSetup:{orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});
+      ws.columns=[{width:7},{width:32},{width:28},{width:12},{width:12},{width:12},{width:14},{width:10}];
+      var yr="พ.ศ. "+(lvYear+543);
+      ws.mergeCells("A1:H1"); var t=ws.getCell("A1"); t.value="สถิติการลา"+(state.title?" - "+state.title:""); t.font={name:FONT,size:15,bold:true}; t.alignment={horizontal:"center",vertical:"middle"}; ws.getRow(1).height=26;
+      ws.mergeCells("A2:H2"); var sb=ws.getCell("A2"); sb.value="ประจำปี "+yr+" (ข้อมูล ณ วันที่ "+shortDate(ymd(new Date()))+")"; sb.font={name:FONT,size:11}; sb.alignment={horizontal:"center"};
+      var H=["ที่","ชื่อ-สกุล","ตำแหน่ง","ลาป่วย (วัน)","ลากิจ (วัน)","ราชการ (วัน)","รวม (วัน)","ครั้ง"];
+      var hr=ws.getRow(4); H.forEach(function(h,i){ hr.getCell(i+1).value=h; });
+      hr.height=24;
+      hr.eachCell(function(c){ c.font={name:FONT,size:11,bold:true}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFD9EBF9"}}; c.border=border; c.alignment={horizontal:"center",vertical:"middle",wrapText:true}; });
+      var first=5, tot={sick:0,personal:0,official:0,times:0};
+      lvExportRows.forEach(function(s,i){
+        var n=first+i, r=ws.getRow(n), all=s.sick+s.personal+s.official;
+        tot.sick+=s.sick; tot.personal+=s.personal; tot.official+=s.official; tot.times+=s.times;
+        r.getCell(1).value=i+1;
+        r.getCell(2).value=(s.n||"-")+(s.gone?" (ไม่อยู่ในรายชื่อแล้ว)":"");
+        r.getCell(3).value=s.p||"";
+        r.getCell(4).value=s.sick; r.getCell(5).value=s.personal; r.getCell(6).value=s.official;
+        r.getCell(7).value={formula:"SUM(D"+n+":F"+n+")",result:all};
+        r.getCell(8).value=s.times;
+        for(var c=1;c<=8;c++){
+          var cell=r.getCell(c); cell.border=border; cell.font={name:FONT,size:11,bold:c===7};
+          cell.alignment={horizontal:(c===2||c===3)?"left":"center",vertical:"middle",wrapText:true};
+        }
+      });
+      var last=first+lvExportRows.length-1, tn=last+1, tr=ws.getRow(tn);
+      tr.getCell(1).value=""; tr.getCell(2).value="รวมทั้งหมด"; tr.getCell(3).value="";
+      ["D","E","F","G","H"].forEach(function(col,i){
+        var key=["sick","personal","official",null,"times"][i];
+        var res=key?tot[key]:(tot.sick+tot.personal+tot.official);
+        tr.getCell(col).value={formula:"SUM("+col+first+":"+col+last+")",result:res};
+      });
+      for(var c2=1;c2<=8;c2++){
+        var cc=tr.getCell(c2); cc.border=border; cc.font={name:FONT,size:11,bold:true};
+        cc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF1F3F5"}};
+        cc.alignment={horizontal:c2===2?"left":"center",vertical:"middle"};
+      }
+      wb.xlsx.writeBuffer().then(function(buf){
+        var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+        var url=URL.createObjectURL(blob), a=document.createElement("a");
+        a.href=url; a.download="leave-statistics-"+lvYear+".xlsx";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function(){ URL.revokeObjectURL(url); },10000);
+        toast("ส่งออกไฟล์ Excel แล้ว",false);
+      }).catch(function(){ toast("สร้างไฟล์ Excel ไม่สำเร็จ ลองอีกครั้ง",false); })
+      .then(function(){ btn.disabled=false; btn.textContent=label; xlBusy=false; });
+    }catch(e){
+      toast("สร้างไฟล์ Excel ไม่สำเร็จ ลองอีกครั้ง",false);
+      btn.disabled=false; btn.textContent=label; xlBusy=false;
+    }
+  }
+  $("lvExport").addEventListener("click",exportLeaveXlsx);
+  $("lvYear").addEventListener("change",function(){ lvYear=+$("lvYear").value; renderLeave(); });
+  $("lvFrom").addEventListener("input",function(){ if($("lvTo").value<$("lvFrom").value) $("lvTo").value=$("lvFrom").value; lvSum(); });
+  $("lvTo").addEventListener("input",lvSum);
+  $("lvAdd").addEventListener("click",function(){
+    var pid=$("lvPerson").value, f=$("lvFrom").value, t=$("lvTo").value;
+    if(!pid){ toast("ยังไม่มีรายชื่อ เพิ่มพนักงานในหน้ารายงานสถานภาพก่อน",false); return; }
+    if(!f||!t||t<f){ toast("เลือกวันที่ให้ถูกต้อง (วันสุดท้ายต้องไม่ก่อนวันเริ่ม)",false); return; }
+    if(overlaps(pid,f,t)){ toast("ช่วงวันที่ซ้ำกับการลาที่บันทึกไว้แล้ว",false); return; }
+    state.leaves.push({id:uid(),pid:pid,type:$("lvType").value,from:f,to:t,note:$("lvNote").value.trim()});
+    $("lvNote").value=""; lvYear=+f.slice(0,4); save(); renderLeave();
+    toast(f>ymd(new Date())?"บันทึกแล้ว จะเปลี่ยนสถานะเป็นลาอัตโนมัติเมื่อถึงวัน":"บันทึกการลาแล้ว",false);
+  });
+  $("lvList").addEventListener("click",function(e){
+    var b=e.target.closest(".del"); if(!b) return;
+    var before=JSON.stringify(state.leaves);
+    state.leaves=state.leaves.filter(function(l){ return l.id!==b.getAttribute("data-id"); });
+    undo=function(){ state.leaves=JSON.parse(before); renderLeave(); };
+    save(); renderLeave(); toast("ลบรายการลาแล้ว (สถิติปรับตาม)",true);
+  });
+  $("lvFrom").value=$("lvTo").value=ymd(new Date());
+  setInterval(function(){
+    var t=ymd(new Date());
+    if(state.followToday && state.date!==t){ state.date=t; renderDate(); if(state.tab==="leave") renderLeave(); else renderList(); saveUi(); }
+  },60000);
+
+  function sample(){
+    var t=ymd(new Date()), p=[["นาย กนก ศรีสมุทร","กราฟิกดีไซเนอร์"],["นางสาว ขนิษฐา แสงจันทร์","ฝ่ายบุคคล"],["นาย คฑาวุธ ใจดี","วิศวกร"],["นางสาว จารุวรรณ พรมมี","การตลาด"],["นาย ชัยวัฒน์ ยิ่งเจริญ","ไอที"]];
+    state.rows=p.map(function(x){ return {id:uid(),name:x[0],pos:x[1]}; });
+    state.leaves=[{id:uid(),pid:state.rows[1].id,type:"sick",from:t,to:t,note:""},{id:uid(),pid:state.rows[3].id,type:"personal",from:t,to:addDays(t,1),note:""}];
+  }
+  function boot(){
+    $("loading").hidden=false; $("loadMsg").textContent="กำลังโหลดข้อมูลจาก Google Sheet…";
+    if(!(window.google && google.script && google.script.run)){ $("loadMsg").textContent="ไฟล์นี้ต้องเปิดผ่าน Apps Script Web App (Deploy > New deployment > Web app)"; return; }
+    google.script.run.withSuccessHandler(function(d){
+      state.rev=d.rev||0;
+      if(d.empty){ state.title=DEFTITLE; sample(); }
+      else { state.title=d.title||DEFTITLE; state.rows=d.rows; state.leaves=d.leaves; }
+      state.loaded=true; $("title").value=state.title;
+      $("loading").hidden=true; renderDate(); renderList(); showTab(state.tab==="leave"?"leave":"report");
+      if(d.empty) save(); else setSync("เชื่อมต่อ Google Sheet แล้ว");
+    }).withFailureHandler(function(e){
+      $("loadMsg").textContent="โหลดข้อมูลไม่สำเร็จ: "+(e&&e.message?e.message:e)+" (ตรวจสิทธิ์ Sheet/โฟลเดอร์ แล้วโหลดหน้าใหม่)";
+    }).getState();
+  }
+  boot();
+})();
+</script>
+
+</body></html>

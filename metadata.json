@@ -1,0 +1,6 @@
+{
+  "name": "รายงานสถานภาพประจำวัน",
+  "description": "ระบบรายงานสถานภาพการปฏิบัติงานประจำวัน บันทึกการลา ส่งออกภาพอินโฟกราฟิก (JPG) และ Excel เชื่อมต่อ Google Sheets และ Google Drive พร้อมระบบรหัสผ่าน",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

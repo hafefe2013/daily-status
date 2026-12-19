@@ -1,0 +1,155 @@
+/**
+ * รายงานสถานภาพประจำวัน + บันทึกการลา  (Google Apps Script Web App)
+ * ไฟล์: Code.gs  คู่กับ index.html
+ */
+const SHEET_ID = '1bkYdqrhaXsuOm9C_IpMozJeHbJXZ9uZZFKu8Mgw5h2w';
+const FOLDER_ID = '1AEEArJFiRVkhVHvP_npLF8eETE-Ab2NY';
+const SHEET_NAME = 'daily-status-report';
+
+// kind: meta | person | leave
+const HEADER = ['kind', 'id', 'name', 'position', 'photoId', 'personId', 'type', 'from', 'to', 'note'];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('index')
+    .setTitle('รายงานสถานภาพประจำวัน')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * รันฟังก์ชันนี้ 1 ครั้งในหน้า Apps Script (เลือก authorizeAll แล้วกด Run)
+ * เพื่อขอสิทธิ์ Sheets/Drive และตรวจว่าเข้าถึงชีตกับโฟลเดอร์ได้จริง ดูผลที่ Execution log
+ */
+function authorizeAll() {
+  const sh = getSheet_();
+  const folder = DriveApp.getFolderById(FOLDER_ID);
+  const f = folder.createFile(Utilities.newBlob('test', 'text/plain', 'test-delete-me.txt'));
+  f.setTrashed(true);
+  Logger.log('OK: ชีต "' + sh.getName() + '" และโฟลเดอร์ "' + folder.getName() + '" ใช้งานได้');
+}
+
+function getSheet_() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) sh = ss.insertSheet(SHEET_NAME);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readValues_(sh) {
+  const n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, HEADER.length).getDisplayValues();
+}
+
+function readRev_(values) {
+  for (let i = 0; i < values.length; i++) {
+    if (values[i][0] === 'meta' && values[i][1] === 'rev') return Number(values[i][2]) || 0;
+  }
+  return 0;
+}
+
+function inFolder_(file) {
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === FOLDER_ID) return true;
+  }
+  return false;
+}
+
+/** โหลดข้อมูลทั้งหมด (รวมรูปเป็น data URL) */
+function getState() {
+  const values = readValues_(getSheet_());
+  const st = { title: '', rev: readRev_(values), rows: [], leaves: [], empty: true };
+  values.forEach(function (v) {
+    if (v[0] === 'meta' && v[1] === 'title') {
+      st.title = v[2];
+    } else if (v[0] === 'person') {
+      const p = { id: v[1], name: v[2], pos: v[3], photoId: v[4] };
+      if (p.photoId) {
+        try {
+          const f = DriveApp.getFileById(p.photoId);
+          if (inFolder_(f)) {
+            const b = f.getBlob();
+            p.photo = 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
+          } else { p.photoId = ''; }
+        } catch (e) { p.photoId = ''; }
+      }
+      st.rows.push(p);
+    } else if (v[0] === 'leave') {
+      st.leaves.push({ id: v[1], pid: v[5], type: v[6], from: v[7], to: v[8], note: v[9], pname: v[2], ppos: v[3] });
+    }
+  });
+  st.empty = st.rows.length === 0 && st.leaves.length === 0;
+  return st;
+}
+
+function s_(x, max) { return String(x == null ? '' : x).slice(0, max || 2000); }
+
+/** บันทึกข้อมูลทั้งชุด (ตรวจเวอร์ชันกันการเขียนทับกัน) */
+function saveState(payload, baseRev) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = getSheet_();
+    const cur = readRev_(readValues_(sh));
+    if (Number(baseRev) !== cur) return { conflict: true };
+
+    const rev = cur + 1;
+    const out = [];
+    const blank = function (a) { while (a.length < HEADER.length) a.push(''); return a; };
+    out.push(blank(['meta', 'title', s_(payload.title, 300)]));
+    out.push(blank(['meta', 'rev', String(rev)]));
+    (payload.rows || []).forEach(function (r) {
+      out.push(blank(['person', s_(r.id, 40), s_(r.name, 300), s_(r.pos, 300), s_(r.photoId, 100)]));
+    });
+    (payload.leaves || []).forEach(function (l) {
+      out.push(['leave', s_(l.id, 40), s_(l.pname, 300), s_(l.ppos, 300), '', s_(l.pid, 40),
+        s_(l.type, 20), s_(l.from, 10), s_(l.to, 10), s_(l.note, 2000)]);
+    });
+
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HEADER.length).clearContent();
+    const rg = sh.getRange(2, 1, out.length, HEADER.length);
+    rg.setNumberFormat('@'); // เก็บเป็นข้อความ กันวันที่/สูตรถูกแปลง
+    rg.setValues(out);
+    return { ok: true, rev: rev };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** อัปโหลดรูปพนักงาน (jpg) ลงโฟลเดอร์ แล้วคืน fileId */
+function uploadPhoto(pid, dataUrl, oldId) {
+  const m = /^data:image\/(jpeg|png);base64,(.+)$/.exec(dataUrl || '');
+  if (!m) throw new Error('รูปแบบรูปภาพไม่ถูกต้อง');
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), 'image/jpeg',
+    'photo-' + s_(pid, 40).replace(/[^\w-]/g, '') + '-' + Date.now() + '.jpg');
+  let folder;
+  try { folder = DriveApp.getFolderById(FOLDER_ID); }
+  catch (e) { throw new Error('เปิดโฟลเดอร์ไม่ได้ (' + e.message + ')'); }
+  const file = folder.createFile(blob);
+  if (oldId) trash_(oldId);
+  return file.getId();
+}
+
+function deletePhoto(id) { trash_(id); }
+
+function trash_(id) {
+  try {
+    const f = DriveApp.getFileById(id);
+    if (inFolder_(f)) f.setTrashed(true); // ลบได้เฉพาะไฟล์ในโฟลเดอร์ที่กำหนด
+  } catch (e) {}
+}
+
+/** เก็บสำเนาภาพอินโฟกราฟฟิก (JPG) ลงโฟลเดอร์ */
+function saveExport(dataUrl, filename) {
+  const m = /^data:image\/jpeg;base64,(.+)$/.exec(dataUrl || '');
+  if (!m) throw new Error('รูปแบบรูปภาพไม่ถูกต้อง');
+  const name = s_(filename, 100).replace(/[^\w.-]/g, '_') || ('report-' + Date.now() + '.jpg');
+  const file = DriveApp.getFolderById(FOLDER_ID)
+    .createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', name));
+  return { id: file.getId(), url: file.getUrl() };
+}

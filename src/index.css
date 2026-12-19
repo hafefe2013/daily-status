@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Prompt", "Noto Sans Thai", system-ui, sans-serif;
+    --font-body: "Sarabun", "Noto Sans Thai", system-ui, sans-serif;
+    color-scheme: light;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  html {
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Infographic stage keeps a fixed crisp light palette so JPG exports look identical in both light and dark modes */
+.ig-canvas {
+  font-family: "Sarabun", "Noto Sans Thai", system-ui, sans-serif;
+  color: #102338;
+  background:
+    radial-gradient(circle at 0% 0%, #ffffff 0, rgba(255, 255, 255, 0) 38%),
+    radial-gradient(circle at 100% 100%, #b6daf4 0, rgba(182, 218, 244, 0) 45%),
+    linear-gradient(180deg, #e8f3fd, #cde5f8);
+}
+
+.ig-title-shadow {
+  text-shadow: 0 0 0.12em #ffffff, 0 0 0.25em #ffffff, 0 0.04em 0.12em rgba(12, 26, 42, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
