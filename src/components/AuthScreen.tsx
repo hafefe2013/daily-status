@@ -3,6 +3,8 @@ import { Eye, EyeOff, Lock, Moon, Settings2, Sun } from 'lucide-react';
 import { gasLogin, hashLocalPassword, verifyLocalPassword } from '../utils/api';
 import { isValidAppsScriptUrl } from '../utils/dateUtils';
 
+import type { RemoteState } from '../types';
+
 interface AuthScreenProps {
   initialApiUrl: string;
   hasLocalPassword: boolean;
@@ -10,7 +12,7 @@ interface AuthScreenProps {
   localHash: string;
   isDark: boolean;
   onToggleTheme: () => void;
-  onLiveLoginSuccess: (apiUrl: string, token: string) => void;
+  onLiveLoginSuccess: (apiUrl: string, token: string, initialData?: RemoteState) => void;
   onDemoLoginSuccess: (newCreds?: { salt: string; hash: string }, openGuide?: boolean) => void;
 }
 
@@ -48,12 +50,12 @@ export function AuthScreen({
     }
     setLoading(true);
     try {
-      const res = await gasLogin(trimmedUrl, password);
+      const res = await gasLogin(trimmedUrl, password, true);
       if (!res.ok || !res.token) {
         setError(res.error || 'รหัสผ่านไม่ถูกต้อง');
         return;
       }
-      onLiveLoginSuccess(trimmedUrl, res.token);
+      onLiveLoginSuccess(trimmedUrl, res.token, res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อได้');
     } finally {

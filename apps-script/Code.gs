@@ -75,7 +75,7 @@ function doPost(e) {
     }
 
     if (action === 'login') {
-      return handleLogin_(String(body.password || ''));
+      return handleLogin_(String(body.password || ''), Boolean(body.includeState));
     }
 
     if (action === 'logout') {
@@ -91,7 +91,12 @@ function doPost(e) {
     }
 
     if (action === 'getState') {
-      return jsonOut_({ ok: true, data: getState_() });
+      const includePhotos = body.includePhotos !== false;
+      return jsonOut_({ ok: true, data: getState_(includePhotos) });
+    }
+
+    if (action === 'getPhotos') {
+      return jsonOut_({ ok: true, photos: getPhotos_(body.photoIds) });
     }
 
     if (action === 'saveState') {
@@ -104,7 +109,9 @@ function doPost(e) {
     }
 
     if (action === 'deletePhoto') {
-      trash_(String(body.photoId || ''));
+      const pidToDel = String(body.photoId || '');
+      trash_(pidToDel);
+      if (pidToDel) CacheService.getScriptCache().remove('ph_' + pidToDel);
       return jsonOut_({ ok: true });
     }
 
@@ -187,7 +194,7 @@ function requireAuth_(token) {
   return token;
 }
 
-function handleLogin_(password) {
+function handleLogin_(password, includeState) {
   if (!hasPassword_()) {
     return jsonOut_({
       ok: false,
@@ -219,7 +226,12 @@ function handleLogin_(password) {
 
   cache.remove(failKey);
   const token = issueToken_();
-  return jsonOut_({ ok: true, token: token, expiresIn: SESSION_TTL_SEC });
+  const out = { ok: true, token: token, expiresIn: SESSION_TTL_SEC };
+  // ส่งข้อมูลจากชีตกลับไปในรอบเดียวกัน (ไม่โหลดรูป Drive ในรอบนี้เพื่อให้เข้าสู่ระบบเร็วที่สุด)
+  if (includeState) {
+    out.data = getState_(false);
+  }
+  return jsonOut_(out);
 }
 
 function handleChangePassword_(currentPassword, newPassword, token) {
@@ -273,28 +285,80 @@ function s_(x, max) {
   return String(x == null ? '' : x).slice(0, max || 2000);
 }
 
-/** โหลดข้อมูลทั้งหมด (รวมรูปเป็น data URL) */
-function getState_() {
+/** อ่านรูปเดียวจาก Google Drive (ตรวจว่าอยู่ใน FOLDER_ID) พร้อมแคชใน ScriptCache */
+function readPhotoDataUrl_(photoId, cache, toCache) {
+  const cleanId = s_(photoId, 100);
+  if (!cleanId) return '';
+  const f = DriveApp.getFileById(cleanId);
+  if (!inFolder_(f)) return '';
+  const b = f.getBlob();
+  const ct = String(b.getContentType() || '');
+  const mime = /^image\/(jpeg|jpg|png|webp|gif)$/i.test(ct) ? ct : 'image/jpeg';
+  const dataUrl = 'data:' + mime + ';base64,' + Utilities.base64Encode(b.getBytes());
+  // ScriptCache จำกัด 100KB ต่อคีย์ — รูป 240x240 ปกติ ~15-35KB
+  if (cache && dataUrl.length < 95000) {
+    if (toCache) {
+      toCache['ph_' + cleanId] = dataUrl;
+    } else {
+      try { cache.put('ph_' + cleanId, dataUrl, SESSION_TTL_SEC); } catch (e) {}
+    }
+  }
+  return dataUrl;
+}
+
+/** ดึงรูปตามรายการ photoIds แบบ batch โดยอ่านจาก ScriptCache ก่อนแล้วค่อยดึงเฉพาะที่ไม่มีจาก Drive */
+function getPhotos_(rawIds) {
+  const ids = Array.isArray(rawIds)
+    ? rawIds.map(function (x) { return s_(x, 100).trim(); }).filter(Boolean).slice(0, 100)
+    : [];
+  const uniqueIds = [];
+  const seen = {};
+  ids.forEach(function (id) {
+    if (!seen[id]) {
+      seen[id] = true;
+      uniqueIds.push(id);
+    }
+  });
+  if (uniqueIds.length === 0) return {};
+
+  const cache = CacheService.getScriptCache();
+  const keys = uniqueIds.map(function (id) { return 'ph_' + id; });
+  const cached = cache.getAll(keys) || {};
+  const result = {};
+  const toCache = {};
+
+  uniqueIds.forEach(function (id) {
+    const hit = cached['ph_' + id];
+    if (hit) {
+      result[id] = hit;
+      return;
+    }
+    try {
+      const dataUrl = readPhotoDataUrl_(id, cache, toCache);
+      if (dataUrl) result[id] = dataUrl;
+    } catch (e) {
+      // ข้ามไฟล์ที่อ่านไม่ได้ชั่วคราวโดยไม่กระทบรายการอื่น
+    }
+  });
+
+  if (Object.keys(toCache).length > 0) {
+    try { cache.putAll(toCache, SESSION_TTL_SEC); } catch (e) {}
+  }
+  return result;
+}
+
+/** โหลดข้อมูลทั้งหมด (เลือกได้ว่าจะรวมรูปเลยหรือไม่) */
+function getState_(includePhotos) {
   const values = readValues_(getSheet_());
   const st = { title: '', rev: readRev_(values), rows: [], leaves: [], empty: true };
+  const photoIds = [];
+
   values.forEach(function (v) {
     if (v[0] === 'meta' && v[1] === 'title') {
       st.title = v[2];
     } else if (v[0] === 'person') {
       const p = { id: v[1], name: v[2], pos: v[3], photoId: v[4] };
-      if (p.photoId) {
-        try {
-          const f = DriveApp.getFileById(p.photoId);
-          if (inFolder_(f)) {
-            const b = f.getBlob();
-            const ct = String(b.getContentType() || '');
-            const mime = /^image\/(jpeg|jpg|png|webp|gif)$/i.test(ct) ? ct : 'image/jpeg';
-            p.photo = 'data:' + mime + ';base64,' + Utilities.base64Encode(b.getBytes());
-          }
-        } catch (e) {
-          // คง photoId ไว้ในชีตเพื่อป้องกันการลบลิงก์รูปโดยไม่ได้ตั้งใจหาก Drive อ่านชั่วคราวไม่สำเร็จ
-        }
-      }
+      if (includePhotos && p.photoId) photoIds.push(p.photoId);
       st.rows.push(p);
     } else if (v[0] === 'leave') {
       st.leaves.push({
@@ -309,6 +373,16 @@ function getState_() {
       });
     }
   });
+
+  if (includePhotos && photoIds.length > 0) {
+    const photoMap = getPhotos_(photoIds);
+    st.rows.forEach(function (p) {
+      if (p.photoId && photoMap[p.photoId]) {
+        p.photo = photoMap[p.photoId];
+      }
+    });
+  }
+
   st.empty = st.rows.length === 0 && st.leaves.length === 0;
   return st;
 }
@@ -379,7 +453,14 @@ function uploadPhoto_(pid, dataUrl, oldId) {
   }
   const file = folder.createFile(blob);
   const newId = file.getId();
-  if (oldId) trash_(oldId);
+  const cache = CacheService.getScriptCache();
+  if (String(dataUrl || '').length < 95000) {
+    try { cache.put('ph_' + newId, String(dataUrl), SESSION_TTL_SEC); } catch (e) {}
+  }
+  if (oldId) {
+    trash_(oldId);
+    cache.remove('ph_' + String(oldId));
+  }
 
   // อัปเดต photoId ลง Google Sheet ทันที ป้องกันรูปหายหากผู้ใช้ล็อกออกหรือรีเฟรชก่อน saveState
   let nextRev = undefined;

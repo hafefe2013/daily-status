@@ -11,12 +11,14 @@ import {
   type AppTab,
   type LeaveRecord,
   type LeaveType,
+  type RemoteState,
   type ReportPayload,
   type StaffRow,
   type StatusKey,
 } from './types';
 import {
   gasDeletePhoto,
+  gasGetPhotos,
   gasGetState,
   gasLogin,
   gasLogout,
@@ -26,6 +28,7 @@ import {
   hashLocalPassword,
   verifyLocalPassword,
 } from './utils/api';
+import { hydrateRowsFromPhotoCache, removePhotoFromCache, savePhotosToCache } from './utils/photoCache';
 import { addDays, todayYmd, uid } from './utils/dateUtils';
 import { AuthScreen } from './components/AuthScreen';
 import { ReportView } from './components/ReportView';
@@ -254,12 +257,16 @@ export default function App() {
       }
       if (res.conflict) {
         showToast('มีผู้อื่นแก้ไขข้อมูลพร้อมกัน กำลังโหลดข้อมูลล่าสุด');
-        const fresh = await gasGetState(cur.apiUrl, cur.sessionToken);
+        const fresh = await gasGetState(cur.apiUrl, cur.sessionToken, false);
         if (fresh.ok && fresh.data) {
+          const { rows: hydratedRows, missingIds } = hydrateRowsFromPhotoCache(fresh.data.rows || []);
           setTitle(fresh.data.title || DEFAULT_TITLE);
-          setRows(fresh.data.rows || []);
+          setRows(hydratedRows);
           setLeaves(fresh.data.leaves || []);
           setRev(fresh.data.rev || 0);
+          if (missingIds.length > 0) {
+            void loadMissingPhotos(cur.apiUrl, cur.sessionToken, missingIds);
+          }
         }
         return;
       }
@@ -292,36 +299,103 @@ export default function App() {
     }, 700);
   }, [flushSave]);
 
+  const photoLoadSeqRef = useRef(0);
+
+  const loadMissingPhotos = useCallback(
+    async (targetUrl: string, token: string, missingIds: string[]) => {
+      if (!missingIds.length) return;
+      const seq = ++photoLoadSeqRef.current;
+      const chunkSize = 15;
+      setSyncText(`กำลังโหลดรูปพนักงาน (${missingIds.length})…`);
+      setSyncErr(false);
+
+      for (let i = 0; i < missingIds.length; i += chunkSize) {
+        if (photoLoadSeqRef.current !== seq) return;
+        const batch = missingIds.slice(i, i + chunkSize);
+        try {
+          const res = await gasGetPhotos(targetUrl, token, batch);
+          if (photoLoadSeqRef.current !== seq) return;
+          if (res.unauthorized) {
+            setSessionToken('');
+            setUnlocked(false);
+            showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+            return;
+          }
+          if (!res.ok) break;
+          const photos = res.photos;
+          if (photos && Object.keys(photos).length > 0) {
+            savePhotosToCache(photos);
+            setRows((prev) =>
+              prev.map((r) => (r.photoId && photos[r.photoId] ? { ...r, photo: photos[r.photoId] } : r)),
+            );
+          }
+        } catch {
+          // ปล่อยผ่านถ้าเครือข่ายชั่วคราวขัดข้อง เพื่อให้ใช้งานตารางต่อได้
+          break;
+        }
+      }
+
+      if (photoLoadSeqRef.current === seq) {
+        setSyncText('เชื่อมต่อ Google Sheet แล้ว');
+        setSyncErr(false);
+      }
+    },
+    [showToast],
+  );
+
+  const applyRemoteState = useCallback(
+    (targetUrl: string, token: string, data: RemoteState) => {
+      setApiUrl(targetUrl);
+      setSessionToken(token);
+      setMode('live');
+      setRev(data.rev || 0);
+      if (data.empty) {
+        const sample = createSampleData();
+        setTitle(DEFAULT_TITLE);
+        setRows(sample.rows);
+        setLeaves(sample.leaves);
+        setSyncText('เชื่อมต่อ Google Sheet แล้ว');
+        setSyncErr(false);
+        setTimeout(() => {
+          void flushSave();
+        }, 50);
+        return;
+      }
+
+      const { rows: hydratedRows, missingIds } = hydrateRowsFromPhotoCache(data.rows || []);
+      setTitle(data.title || DEFAULT_TITLE);
+      setRows(hydratedRows);
+      setLeaves(data.leaves || []);
+      setSyncText(missingIds.length > 0 ? 'กำลังโหลดรูปพนักงาน…' : 'เชื่อมต่อ Google Sheet แล้ว');
+      setSyncErr(false);
+
+      if (missingIds.length > 0) {
+        void loadMissingPhotos(targetUrl, token, missingIds);
+      }
+    },
+    [flushSave, loadMissingPhotos],
+  );
+
   const loadLiveState = useCallback(
-    async (targetUrl: string, token: string): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      targetUrl: string,
+      token: string,
+      preloaded?: RemoteState,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (preloaded) {
+        applyRemoteState(targetUrl, token, preloaded);
+        return { ok: true };
+      }
       setLoadingRemote(true);
       try {
-        const res = await gasGetState(targetUrl, token);
+        const res = await gasGetState(targetUrl, token, false);
         if (res.unauthorized) {
           return { ok: false, error: res.error || 'เซสชันหมดอายุ' };
         }
         if (!res.ok || !res.data) {
           return { ok: false, error: res.error || 'โหลดข้อมูลจาก Google Sheet ไม่สำเร็จ' };
         }
-        setApiUrl(targetUrl);
-        setSessionToken(token);
-        setMode('live');
-        setRev(res.data.rev || 0);
-        if (res.data.empty) {
-          const sample = createSampleData();
-          setTitle(DEFAULT_TITLE);
-          setRows(sample.rows);
-          setLeaves(sample.leaves);
-          setTimeout(() => {
-            void flushSave();
-          }, 50);
-        } else {
-          setTitle(res.data.title || DEFAULT_TITLE);
-          setRows(res.data.rows || []);
-          setLeaves(res.data.leaves || []);
-        }
-        setSyncText('เชื่อมต่อ Google Sheet แล้ว');
-        setSyncErr(false);
+        applyRemoteState(targetUrl, token, res.data);
         return { ok: true };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'เชื่อมต่อไม่สำเร็จ' };
@@ -329,10 +403,16 @@ export default function App() {
         setLoadingRemote(false);
       }
     },
-    [flushSave],
+    [applyRemoteState],
   );
 
-  async function handleLiveLoginSuccess(url: string, token: string) {
+  async function handleLiveLoginSuccess(url: string, token: string, initialData?: RemoteState) {
+    if (initialData) {
+      applyRemoteState(url, token, initialData);
+      setUnlocked(true);
+      setTab('report');
+      return;
+    }
     const res = await loadLiveState(url, token);
     if (res.ok) {
       setUnlocked(true);
@@ -356,11 +436,11 @@ export default function App() {
 
   async function handleConnectLiveFromSettings(url: string, password: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      const loginRes = await gasLogin(url, password);
+      const loginRes = await gasLogin(url, password, true);
       if (!loginRes.ok || !loginRes.token) {
         return { ok: false, error: loginRes.error || 'เข้าสู่ระบบไม่สำเร็จ' };
       }
-      return await loadLiveState(url, loginRes.token);
+      return await loadLiveState(url, loginRes.token, loginRes.data);
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'เชื่อมต่อไม่สำเร็จ' };
     }
@@ -389,6 +469,7 @@ export default function App() {
     if (mode === 'live' && apiUrl && sessionToken) {
       await gasLogout(apiUrl, sessionToken);
     }
+    photoLoadSeqRef.current += 1;
     setSessionToken('');
     setUnlocked(false);
     setSyncText('');
@@ -497,6 +578,8 @@ export default function App() {
       );
       setRows(nextRows);
       latestRef.current = { ...latestRef.current, rows: nextRows };
+      savePhotosToCache({ [res.fileId]: dataUrl });
+      if (oldId && oldId !== res.fileId) removePhotoFromCache(oldId);
 
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
@@ -555,6 +638,7 @@ export default function App() {
 
     await flushSave();
     if (photoId) {
+      removePhotoFromCache(photoId);
       try {
         await gasDeletePhoto(apiUrl, sessionToken, photoId);
       } catch {

@@ -14,6 +14,7 @@ export interface ApiResult<T = Record<string, unknown>> {
   id?: string;
   url?: string;
   configured?: boolean;
+  photos?: Record<string, string>;
 }
 
 async function callGas<T = Record<string, unknown>>(
@@ -51,8 +52,12 @@ export async function gasPing(apiUrl: string): Promise<ApiResult> {
   return callGas(apiUrl, { action: 'ping' });
 }
 
-export async function gasLogin(apiUrl: string, password: string): Promise<ApiResult> {
-  return callGas(apiUrl, { action: 'login', password });
+export async function gasLogin(
+  apiUrl: string,
+  password: string,
+  includeState = true,
+): Promise<ApiResult<RemoteState>> {
+  return callGas<RemoteState>(apiUrl, { action: 'login', password, includeState });
 }
 
 export async function gasLogout(apiUrl: string, token: string): Promise<void> {
@@ -63,8 +68,20 @@ export async function gasLogout(apiUrl: string, token: string): Promise<void> {
   }
 }
 
-export async function gasGetState(apiUrl: string, token: string): Promise<ApiResult<RemoteState>> {
-  return callGas<RemoteState>(apiUrl, { action: 'getState', token });
+export async function gasGetState(
+  apiUrl: string,
+  token: string,
+  includePhotos = false,
+): Promise<ApiResult<RemoteState>> {
+  return callGas<RemoteState>(apiUrl, { action: 'getState', token, includePhotos });
+}
+
+export async function gasGetPhotos(
+  apiUrl: string,
+  token: string,
+  photoIds: string[],
+): Promise<ApiResult> {
+  return callGas(apiUrl, { action: 'getPhotos', token, photoIds });
 }
 
 export async function gasSaveState(
