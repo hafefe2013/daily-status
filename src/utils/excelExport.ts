@@ -2,9 +2,54 @@ import ExcelJS from 'exceljs';
 import { STATUS_META, type LeaveRecord, type LeaveStatRow, type LeaveType } from '../types';
 import { diffDays, fiscalYearRange, shortDate, todayYmd } from './dateUtils';
 
-const FONT = 'Tahoma';
+const FONT = 'TH SarabunPSK';
+const FONT_SIZE = 18;
 const THIN = { style: 'thin' as const, color: { argb: 'FF9AA5B1' } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+
+// สระบน/สระล่าง และวรรณยุกต์ไทยไม่เพิ่มความกว้างแนวนอนของข้อความ
+const THAI_COMBINING_RE = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g;
+
+function measureVisualLength(text: string): number {
+  const clean = String(text || '').replace(THAI_COMBINING_RE, '');
+  let len = 0;
+  for (const ch of clean) {
+    if (ch === ' ') len += 0.55;
+    else if (/[.,:;!'|()[\]-]/.test(ch)) len += 0.55;
+    else if (/[–—]/.test(ch)) len += 0.9;
+    else if (/[WMmw@]/.test(ch)) len += 1.25;
+    else if (/[0-9]/.test(ch)) len += 0.8;
+    else if (/[\u0E00-\u0E7F]/.test(ch)) len += 0.88;
+    else len += 0.85;
+  }
+  return len;
+}
+
+function autoFitColumnWidths(ws: ExcelJS.Worksheet, totalCols: number, startRow: number, endRow: number, minWidths: number[]) {
+  const cols: Array<{ width: number }> = [];
+  for (let c = 1; c <= totalCols; c++) {
+    let maxWidth = minWidths[c - 1] ?? 10;
+    for (let r = startRow; r <= endRow; r++) {
+      const cell = ws.getCell(r, c);
+      const raw = cell.value;
+      let text = '';
+      if (raw == null) {
+        text = '';
+      } else if (typeof raw === 'object' && 'result' in raw) {
+        text = String(raw.result ?? '');
+      } else {
+        text = String(raw);
+      }
+      if (!text) continue;
+      const isBold = Boolean(cell.font?.bold);
+      // Calibrated for TH SarabunPSK 18pt so cells fit cleanly on one line without wrapping or clipping
+      const est = measureVisualLength(text) * (isBold ? 1.18 : 1.12) + 3.5;
+      if (est > maxWidth) maxWidth = est;
+    }
+    cols.push({ width: Math.ceil(maxWidth) });
+  }
+  ws.columns = cols;
+}
 
 function groupLeavesByPerson(
   leaves: LeaveRecord[],
@@ -40,9 +85,9 @@ function formatLeaveCellText(
     lv.from === lv.to ? shortDate(lv.from) : `${shortDate(lv.from)} – ${shortDate(lv.to)}`;
   const dayText = isCrossFy ? `นับในปีงบฯ นี้ ${daysInFy} วัน` : `${daysInFy} วัน`;
   const prefix = includeTypeLabel ? `${STATUS_META[lv.type].label}: ` : '';
-  const note = lv.note?.trim();
+  const note = (lv.note || '').replace(/\s+/g, ' ').trim();
   return note
-    ? `${prefix}${dateRange} (${dayText})\nหมายเหตุ: ${note}`
+    ? `${prefix}${dateRange} (${dayText}) หมายเหตุ: ${note}`
     : `${prefix}${dateRange} (${dayText})`;
 }
 
@@ -70,7 +115,7 @@ function buildTypeSheet(
     views: [{ showGridLines: false }],
     properties: { tabColor: { argb: tabColorArgb } },
     pageSetup: {
-      orientation: totalCols > 6 ? 'landscape' : 'portrait',
+      orientation: 'landscape',
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
@@ -78,51 +123,45 @@ function buildTypeSheet(
     },
   });
 
-  ws.columns = [
-    { width: 7 },
-    { width: 32 },
-    { width: 28 },
-    { width: 15 },
-    { width: 11 },
-    ...Array.from({ length: maxLeaveCols }, () => ({ width: 30 })),
-  ];
-
   ws.mergeCells(1, 1, 1, totalCols);
   const titleCell = ws.getCell(1, 1);
   titleCell.value = `สถิติ${label}${reportTitle ? ' - ' + reportTitle : ''}`;
-  titleCell.font = { name: FONT, size: 15, bold: true };
-  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  ws.getRow(1).height = 26;
+  titleCell.font = { name: FONT, size: FONT_SIZE, bold: true };
+  titleCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+  ws.getRow(1).height = 30;
 
   ws.mergeCells(2, 1, 2, totalCols);
   const subCell = ws.getCell(2, 1);
   subCell.value = `ประจำ${fyLabel} (ข้อมูล ณ วันที่ ${shortDate(todayYmd())})`;
-  subCell.font = { name: FONT, size: 11 };
-  subCell.alignment = { horizontal: 'center' };
+  subCell.font = { name: FONT, size: FONT_SIZE };
+  subCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+  ws.getRow(2).height = 26;
+
+  ws.getRow(3).height = 14;
 
   const headers = [
-    'ที่',
+    'ลำดับ',
     'ชื่อ-สกุล',
     'ตำแหน่ง',
     `รวม${label} (วัน)`,
     'ครั้ง',
-    ...Array.from({ length: maxLeaveCols }, (_, i) => `ครั้งที่ ${i + 1}\n(เริ่ม – สิ้นสุด)`),
+    ...Array.from({ length: maxLeaveCols }, (_, i) => `ครั้งที่ ${i + 1}(เริ่ม – สิ้นสุด)`),
   ];
   const hr = ws.getRow(4);
   headers.forEach((h, i) => {
     hr.getCell(i + 1).value = h;
   });
-  hr.height = 32;
+  hr.height = 28;
   for (let c = 1; c <= totalCols; c++) {
     const cell = hr.getCell(c);
-    cell.font = { name: FONT, size: 11, bold: true };
+    cell.font = { name: FONT, size: FONT_SIZE, bold: true };
     cell.fill = {
       type: 'pattern',
       pattern: 'solid',
       fgColor: { argb: c > baseCols ? detailFillArgb : headerFillArgb },
     };
     cell.border = BORDER;
-    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
   }
 
   const first = 5;
@@ -132,6 +171,7 @@ function buildTypeSheet(
   rows.forEach((s, i) => {
     const n = first + i;
     const r = ws.getRow(n);
+    r.height = 26;
     const personLeaves = leavesByPid.get(s.pid) || [];
     const personDays = s[type];
     const personTimes = personLeaves.length;
@@ -153,11 +193,11 @@ function buildTypeSheet(
     for (let c = 1; c <= totalCols; c++) {
       const cell = r.getCell(c);
       cell.border = BORDER;
-      cell.font = { name: FONT, size: c > baseCols ? 10 : 11, bold: c === 4 };
+      cell.font = { name: FONT, size: FONT_SIZE, bold: c === 4 };
       cell.alignment = {
         horizontal: c === 2 || c === 3 || c > baseCols ? 'left' : 'center',
         vertical: 'middle',
-        wrapText: true,
+        wrapText: false,
       };
     }
   });
@@ -165,6 +205,7 @@ function buildTypeSheet(
   const last = first + Math.max(rows.length, 1) - 1;
   const tn = rows.length ? last + 1 : first;
   const tr = ws.getRow(tn);
+  tr.height = 28;
   tr.getCell(1).value = '';
   tr.getCell(2).value = 'รวมทั้งหมด';
   tr.getCell(3).value = '';
@@ -178,10 +219,19 @@ function buildTypeSheet(
   for (let c = 1; c <= totalCols; c++) {
     const cc = tr.getCell(c);
     cc.border = BORDER;
-    cc.font = { name: FONT, size: 11, bold: true };
+    cc.font = { name: FONT, size: FONT_SIZE, bold: true };
     cc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F3F5' } };
-    cc.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle' };
+    cc.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle', wrapText: false };
   }
+
+  autoFitColumnWidths(ws, totalCols, 4, tn, [
+    9,
+    24,
+    24,
+    16,
+    8,
+    ...Array.from({ length: maxLeaveCols }, () => 28),
+  ]);
 }
 
 export async function exportLeaveStatsToExcel(
@@ -205,7 +255,7 @@ export async function exportLeaveStatsToExcel(
     views: [{ showGridLines: false }],
     properties: { tabColor: { argb: 'FF1F6FD1' } },
     pageSetup: {
-      orientation: totalCols > 8 ? 'landscape' : 'portrait',
+      orientation: 'landscape',
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
@@ -213,33 +263,24 @@ export async function exportLeaveStatsToExcel(
     },
   });
 
-  ws.columns = [
-    { width: 7 },
-    { width: 32 },
-    { width: 28 },
-    { width: 12 },
-    { width: 12 },
-    { width: 12 },
-    { width: 14 },
-    { width: 10 },
-    ...Array.from({ length: maxLeaveCols }, () => ({ width: 30 })),
-  ];
-
   ws.mergeCells(1, 1, 1, totalCols);
   const titleCell = ws.getCell(1, 1);
   titleCell.value = `สถิติการลา${title ? ' - ' + title : ''}`;
-  titleCell.font = { name: FONT, size: 15, bold: true };
-  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  ws.getRow(1).height = 26;
+  titleCell.font = { name: FONT, size: FONT_SIZE, bold: true };
+  titleCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+  ws.getRow(1).height = 30;
 
   ws.mergeCells(2, 1, 2, totalCols);
   const subCell = ws.getCell(2, 1);
   subCell.value = `ประจำ${fyLabel} (ข้อมูล ณ วันที่ ${shortDate(todayYmd())})`;
-  subCell.font = { name: FONT, size: 11 };
-  subCell.alignment = { horizontal: 'center' };
+  subCell.font = { name: FONT, size: FONT_SIZE };
+  subCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
+  ws.getRow(2).height = 26;
+
+  ws.getRow(3).height = 14;
 
   const headers = [
-    'ที่',
+    'ลำดับ',
     'ชื่อ-สกุล',
     'ตำแหน่ง',
     'ลาป่วย (วัน)',
@@ -247,23 +288,23 @@ export async function exportLeaveStatsToExcel(
     'ราชการ (วัน)',
     'รวม (วัน)',
     'ครั้ง',
-    ...Array.from({ length: maxLeaveCols }, (_, i) => `ครั้งที่ ${i + 1}\n(เริ่ม – สิ้นสุด)`),
+    ...Array.from({ length: maxLeaveCols }, (_, i) => `ครั้งที่ ${i + 1}(เริ่ม – สิ้นสุด)`),
   ];
   const hr = ws.getRow(4);
   headers.forEach((h, i) => {
     hr.getCell(i + 1).value = h;
   });
-  hr.height = 32;
+  hr.height = 28;
   for (let c = 1; c <= totalCols; c++) {
     const cell = hr.getCell(c);
-    cell.font = { name: FONT, size: 11, bold: true };
+    cell.font = { name: FONT, size: FONT_SIZE, bold: true };
     cell.fill = {
       type: 'pattern',
       pattern: 'solid',
       fgColor: { argb: c > baseCols ? 'FFE8F3FD' : 'FFD9EBF9' },
     };
     cell.border = BORDER;
-    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
   }
 
   const first = 5;
@@ -272,6 +313,7 @@ export async function exportLeaveStatsToExcel(
   rows.forEach((s, i) => {
     const n = first + i;
     const r = ws.getRow(n);
+    r.height = 26;
     const all = s.sick + s.personal + s.official;
     tot.sick += s.sick;
     tot.personal += s.personal;
@@ -297,11 +339,11 @@ export async function exportLeaveStatsToExcel(
     for (let c = 1; c <= totalCols; c++) {
       const cell = r.getCell(c);
       cell.border = BORDER;
-      cell.font = { name: FONT, size: c > baseCols ? 10 : 11, bold: c === 7 };
+      cell.font = { name: FONT, size: FONT_SIZE, bold: c === 7 };
       cell.alignment = {
         horizontal: c === 2 || c === 3 || c > baseCols ? 'left' : 'center',
         vertical: 'middle',
-        wrapText: true,
+        wrapText: false,
       };
     }
   });
@@ -309,6 +351,7 @@ export async function exportLeaveStatsToExcel(
   const last = first + Math.max(rows.length, 1) - 1;
   const tn = rows.length ? last + 1 : first;
   const tr = ws.getRow(tn);
+  tr.height = 28;
   tr.getCell(1).value = '';
   tr.getCell(2).value = 'รวมทั้งหมด';
   tr.getCell(3).value = '';
@@ -331,12 +374,24 @@ export async function exportLeaveStatsToExcel(
   for (let c = 1; c <= totalCols; c++) {
     const cc = tr.getCell(c);
     cc.border = BORDER;
-    cc.font = { name: FONT, size: 11, bold: true };
+    cc.font = { name: FONT, size: FONT_SIZE, bold: true };
     cc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F3F5' } };
-    cc.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle' };
+    cc.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle', wrapText: false };
   }
 
-  // แผ่นงาน 2–4: แยกตามประเภท ลากิจ / ลาป่วย / ราชการ
+  autoFitColumnWidths(ws, totalCols, 4, tn, [
+    9,
+    24,
+    24,
+    13,
+    13,
+    13,
+    12,
+    8,
+    ...Array.from({ length: maxLeaveCols }, () => 30),
+  ]);
+
+  // แผ่นงาน 2–4: แยกตามประเภท ลาป่วย / ลากิจ / ราชการ
   buildTypeSheet(
     wb,
     'ลาป่วย',
