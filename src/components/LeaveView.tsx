@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, Image as ImageIcon, Plus, Trash2 } from 'lucide-react';
 import {
   LEAVE_TYPES,
   STATUS_META,
@@ -10,17 +10,29 @@ import {
 } from '../types';
 import { addDays, diffDays, fiscalYearOfDate, fiscalYearOfYmd, fiscalYearRange, shortDate, todayYmd } from '../utils/dateUtils';
 import { exportLeaveStatsToExcel } from '../utils/excelExport';
+import { LeaveStatsJpegModal } from './LeaveStatsJpegModal';
 
 interface LeaveViewProps {
   title: string;
   rows: StaffRow[];
   leaves: LeaveRecord[];
+  isLive?: boolean;
+  onSaveToDrive?: (dataUrl: string, filename: string) => Promise<{ url?: string }>;
   onAddLeave: (pid: string, type: LeaveType, from: string, to: string, note: string) => boolean;
   onRemoveLeave: (id: string) => void;
   onToast: (msg: string) => void;
 }
 
-export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onToast }: LeaveViewProps) {
+export function LeaveView({
+  title,
+  rows,
+  leaves,
+  isLive = false,
+  onSaveToDrive,
+  onAddLeave,
+  onRemoveLeave,
+  onToast,
+}: LeaveViewProps) {
   const currentFiscalYear = fiscalYearOfDate(new Date());
   const [lvYear, setLvYear] = useState(currentFiscalYear);
   const [personId, setPersonId] = useState(rows[0]?.id || '');
@@ -29,6 +41,7 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
   const [to, setTo] = useState(todayYmd());
   const [note, setNote] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [jpegOpen, setJpegOpen] = useState(false);
 
   const activePersonId = rows.some((r) => r.id === personId) ? personId : rows[0]?.id || '';
 
@@ -255,15 +268,31 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
             </select>
           </div>
 
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-sm font-medium transition-colors cursor-pointer min-h-[40px] whitespace-nowrap"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-            <span>{exporting ? 'กำลังสร้างไฟล์…' : 'ส่งออกข้อมูล (Excel)'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-sm font-medium transition-colors cursor-pointer min-h-[40px] whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              <span>{exporting ? 'กำลังสร้างไฟล์…' : 'ส่งออกข้อมูล (Excel)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!statRows.length) {
+                  onToast('ยังไม่มีรายชื่อให้ส่งออก');
+                  return;
+                }
+                setJpegOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium transition-colors cursor-pointer min-h-[40px] whitespace-nowrap"
+            >
+              <ImageIcon className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+              <span>ส่งออกภาพ (JPEG)</span>
+            </button>
+          </div>
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400 m-0 -mt-2 tabular-nums">
@@ -394,6 +423,18 @@ export function LeaveView({ title, rows, leaves, onAddLeave, onRemoveLeave, onTo
           </ul>
         )}
       </section>
+
+      <LeaveStatsJpegModal
+        open={jpegOpen}
+        title={title}
+        fiscalYear={lvYear}
+        statRows={statRows}
+        leaves={inYearLeaves}
+        isLive={isLive}
+        onSaveToDrive={onSaveToDrive}
+        onClose={() => setJpegOpen(false)}
+        onToast={onToast}
+      />
     </div>
   );
 }

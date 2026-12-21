@@ -854,6 +854,8 @@ export default function App() {
             title={title}
             rows={rows}
             leaves={leaves}
+            isLive={mode === 'live'}
+            onSaveToDrive={handleSaveExportToDrive}
             onAddLeave={handleAddLeave}
             onRemoveLeave={handleRemoveLeave}
             onToast={(m) => showToast(m)}
